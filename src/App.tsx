@@ -72,7 +72,7 @@ export default function App() {
   const [screen, setScreen] = useState<ScreenName>(() => (Prefs.get().intro ? 'SPLASH' : 'MENU'));
   const [boardThemeInGame, setBoardThemeInGame] = useState<number>(() => Prefs.get().boardTheme);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
-  const [appearanceTab, setAppearanceTab] = useState<AppearanceTab>('board_skin');
+  const [appearanceTab, setAppearanceTab] = useState<AppearanceTab>('board');
 
   // Bot setup & active game mode
   const [setupOpen, setSetupOpen] = useState(false);
@@ -536,7 +536,7 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     Sfx.play(SfxId.CLICK);
-                    setAppearanceTab('board_skin');
+                    setAppearanceTab('board');
                     setAppearanceOpen(true);
                   }}
                   style={{
@@ -719,7 +719,7 @@ export default function App() {
             mobileOpen={mobileLogOpen}
             onCloseMobile={() => setMobileLogOpen(false)}
             onOpenEffectStyle={() => {
-              setAppearanceTab('effect_style');
+              setAppearanceTab('effect');
               setAppearanceOpen(true);
             }}
           />

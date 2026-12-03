@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { ChevronRight, Crown, Palette, Sparkles } from 'lucide-react';
 import {
   BOARD_THEMES,
   GLOW_COLORS,
@@ -13,9 +15,8 @@ import {
 import { lerpColor, withAlpha } from '../engine/fx';
 import { Sfx, SfxId } from '../engine/sfx';
 import { effectStyleOf } from '../engine/effectStyles';
-import { EffectStyleGrid } from './EffectStyleSelector';
 import { NeonButton } from './MainMenu';
-import { BoardThemeGrid, PieceSkinGrid } from './ThemeSkinSelector';
+import { AppearanceModal, AppearanceTab } from './ThemeSkinSelector';
 
 function SectionTitle({ text, accent }: { text: string; accent: number }) {
   return (
@@ -206,6 +207,56 @@ const RULE_ROWS: [string, boolean][] = [
   ['เก็บเบี้ยผ่าน (En passant)', false],
 ];
 
+function PickerTriggerRow({
+  accentColor,
+  icon,
+  title,
+  sub,
+  valueLabel,
+  onClick,
+}: {
+  accentColor: string;
+  icon: React.ReactNode;
+  title: string;
+  sub: string;
+  valueLabel: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        Sfx.play(SfxId.CLICK);
+        onClick();
+      }}
+      className="w-full rounded-[12px] border px-3 py-2.5 flex items-center justify-between gap-3 text-left transition-all hover:brightness-110 active:scale-[0.985] cursor-pointer"
+      style={{
+        background: 'linear-gradient(180deg, rgba(28, 37, 40, 0.78) 0%, rgba(10, 14, 15, 0.92) 100%)',
+        borderColor: 'rgba(255,255,255,0.14)',
+      }}
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div
+          className="w-9 h-9 rounded-[10px] border flex items-center justify-center shrink-0 bg-[#0A0E0F]"
+          style={{ borderColor: accentColor, color: accentColor }}
+        >
+          {icon}
+        </div>
+        <div className="min-w-0">
+          <div className="text-[14.5px] font-bold text-white truncate">{title}</div>
+          <div className="text-[11.5px] text-[#8E999B] truncate">{sub}</div>
+        </div>
+      </div>
+      <div className="flex items-center gap-1.5 shrink-0 max-w-[46%]">
+        <span className="text-[12px] font-bold truncate" style={{ color: accentColor }}>
+          {valueLabel}
+        </span>
+        <ChevronRight className="w-4 h-4 text-[#8E999B] shrink-0" />
+      </div>
+    </button>
+  );
+}
+
 export function SettingsScreen({
   settings,
   onBack,
@@ -213,7 +264,9 @@ export function SettingsScreen({
   settings: SettingsState;
   onBack: () => void;
 }) {
+  const [pickerTab, setPickerTab] = useState<AppearanceTab | null>(null);
   const accent = accentOf(settings.boardTheme);
+  const activeEffect = effectStyleOf(settings.effectStyle);
 
   let stepIdx = 1;
   let bestDiff = Infinity;
@@ -287,19 +340,13 @@ export function SettingsScreen({
 
           <SectionTitle text="กระดาน 10 รูปแบบและมุมมอง" accent={accent} />
           <Card accent={accent}>
-            <div className="flex items-center justify-between mb-1">
-              <div className="text-[15px] font-bold text-white">รูปแบบกระดานหมากรุก (10 แบบ)</div>
-              <span className="text-[12px] font-bold" style={{ color: argbToCss(accent) }}>
-                {BOARD_THEMES[settings.boardTheme]?.name}
-              </span>
-            </div>
-            <div className="text-[11.5px] text-[#8E999B] mb-2.5">
-              {BOARD_THEMES[settings.boardTheme]?.desc ?? 'เปลี่ยนธีมสี ลวดลาย และแสงกรอบกระดานได้ถึง 10 แบบ'}
-            </div>
-            <BoardThemeGrid
-              selectedId={settings.boardTheme}
-              accent={accent}
-              onSelect={(id) => Prefs.update({ boardTheme: id })}
+            <PickerTriggerRow
+              accentColor={argbToCss(accent)}
+              icon={<Palette className="w-4 h-4" />}
+              title="รูปแบบกระดานหมากรุก (10 แบบ)"
+              sub="กดเข้าไปเพื่อดูตัวอย่างและเลือกรูปแบบกระดาน"
+              valueLabel={BOARD_THEMES[settings.boardTheme]?.name ?? ''}
+              onClick={() => setPickerTab('board')}
             />
             <Divider />
             <SegmentedRow
@@ -351,22 +398,13 @@ export function SettingsScreen({
 
           <SectionTitle text="รูปแบบเอฟเฟกต์ (EFFECT STYLE)" accent={accent} />
           <Card accent={accent}>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-              <div className="text-[15px] font-bold text-white">โหมดเอฟเฟกต์ภาพ (5 แบบ)</div>
-              <span
-                className="text-[12px] font-bold"
-                style={{ color: effectStyleOf(settings.effectStyle).primaryHex }}
-              >
-                {effectStyleOf(settings.effectStyle).code} — {effectStyleOf(settings.effectStyle).thName}
-              </span>
-            </div>
-            <div className="text-[11.5px] text-[#8E999B] mb-2.5">
-              เปลี่ยนโหมดเอฟเฟกต์ได้ทันทีโดยไม่ต้องเริ่มเกมใหม่ (เอฟเฟกต์ 1 คงรูปแบบดั้งเดิมไว้ทั้งหมด)
-            </div>
-            <EffectStyleGrid
-              selectedId={settings.effectStyle}
-              accent={accent}
-              onSelect={(id) => Prefs.update({ effectStyle: id })}
+            <PickerTriggerRow
+              accentColor={activeEffect.primaryHex}
+              icon={<Sparkles className="w-4 h-4" />}
+              title="โหมดเอฟเฟกต์ภาพ (5 แบบ)"
+              sub="กดเข้าไปเพื่อดูตัวอย่างเอฟเฟกต์และเลือกใช้งาน"
+              valueLabel={`${activeEffect.code} · ${activeEffect.thName}`}
+              onClick={() => setPickerTab('effect')}
             />
           </Card>
 
@@ -424,24 +462,13 @@ export function SettingsScreen({
 
           <SectionTitle text="สกินตัวหมาก 10 แบบและไฟเรืองแสง" accent={accent} />
           <Card accent={accent}>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-              <div className="text-[15px] font-bold text-white">สกินตัวหมาก (10 แบบไม่ซ้ำ)</div>
-              <span className="text-[12px] text-[#B9C4C7]">
-                ขาว: <strong style={{ color: argbToCss(accent) }}>{PIECE_SKINS[settings.pieceSkinWhite]?.name}</strong>
-                {' · '}
-                ดำ: <strong style={{ color: argbToCss(accent) }}>{PIECE_SKINS[settings.pieceSkinBlack]?.name}</strong>
-              </span>
-            </div>
-            <div className="text-[11.5px] text-[#8E999B] mb-2.5">
-              เลือกเปลี่ยนทั้ง 2 ฝั่งพร้อมกัน หรือแยกสกินเฉพาะฝั่งขาวและฝั่งดำได้อิสระ
-            </div>
-            <PieceSkinGrid
-              skinWhite={settings.pieceSkinWhite}
-              skinBlack={settings.pieceSkinBlack}
-              accent={accent}
-              onPickBoth={(id) => Prefs.setBothPieceSkins(id)}
-              onPickWhite={(id) => Prefs.update({ pieceSkinWhite: id })}
-              onPickBlack={(id) => Prefs.update({ pieceSkinBlack: id })}
+            <PickerTriggerRow
+              accentColor={argbToCss(accent)}
+              icon={<Crown className="w-4 h-4" />}
+              title="สกินตัวหมาก (10 แบบไม่ซ้ำ)"
+              sub="กดเข้าไปเพื่อดูตัวอย่างและเลือกสกินฝั่งขาว-ดำ"
+              valueLabel={`ขาว: ${PIECE_SKINS[settings.pieceSkinWhite]?.name ?? ''} · ดำ: ${PIECE_SKINS[settings.pieceSkinBlack]?.name ?? ''}`}
+              onClick={() => setPickerTab('skin')}
             />
             <Divider />
             <SwitchRow
@@ -522,6 +549,17 @@ export function SettingsScreen({
           </div>
         </div>
       </div>
+
+      {pickerTab !== null && (
+        <AppearanceModal
+          accent={accent}
+          settings={settings}
+          activeBoardTheme={settings.boardTheme}
+          initialTab={pickerTab}
+          onSelectBoardTheme={(themeId) => Prefs.update({ boardTheme: themeId })}
+          onClose={() => setPickerTab(null)}
+        />
+      )}
     </div>
   );
 }

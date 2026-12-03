@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Shuffle, ArrowLeftRight, Sparkles, Palette, X } from 'lucide-react';
+import { Check, Crown, Shuffle, ArrowLeftRight, Sparkles, Palette, X } from 'lucide-react';
 import { getPiecePreviewUrl } from '../engine/art';
 import { EFFECT_STYLES, effectStyleOf } from '../engine/effectStyles';
 import { withAlpha } from '../engine/fx';
@@ -16,7 +16,7 @@ import { Sfx, SfxId } from '../engine/sfx';
 import { EffectStyleGrid } from './EffectStyleSelector';
 
 type SkinTarget = 'both' | 'white' | 'black';
-export type AppearanceTab = 'board_skin' | 'effect_style';
+export type AppearanceTab = 'board' | 'skin' | 'effect';
 
 function MiniBoardPreview({ theme }: { theme: BoardThemeDef }) {
   const lightHex = argbToHex(theme.lightTile);
@@ -304,7 +304,7 @@ export function AppearanceModal({
   accent,
   settings,
   activeBoardTheme,
-  initialTab = 'board_skin',
+  initialTab = 'board',
   onSelectBoardTheme,
   onClose,
 }: {
@@ -325,17 +325,37 @@ export function AppearanceModal({
 
   const handleRandomize = () => {
     Sfx.play(SfxId.SELECT);
-    if (tab === 'effect_style') {
+    if (tab === 'effect') {
       const nextFx = Math.floor(Math.random() * EFFECT_STYLES.length);
       Prefs.update({ effectStyle: nextFx });
       Sfx.playEffect('select', nextFx);
       return;
     }
+    if (tab === 'skin') {
+      const nextSkin = Math.floor(Math.random() * PIECE_SKINS.length);
+      Prefs.setBothPieceSkins(nextSkin);
+      return;
+    }
     const nextBoard = Math.floor(Math.random() * BOARD_THEMES.length);
-    const nextSkin = Math.floor(Math.random() * PIECE_SKINS.length);
     onSelectBoardTheme(nextBoard);
-    Prefs.setBothPieceSkins(nextSkin);
   };
+
+  const titleText =
+    tab === 'effect'
+      ? 'รูปแบบเอฟเฟกต์ (EFFECT STYLE)'
+      : tab === 'skin'
+        ? 'สกินตัวหมาก (10 แบบ)'
+        : 'รูปแบบกระดานหมากรุก (10 แบบ)';
+
+  const subText =
+    tab === 'effect'
+      ? 'ดูตัวอย่างสดและเลือกสลับได้ทันที 5 โหมดโดยไม่ต้องเริ่มเกมใหม่'
+      : tab === 'skin'
+        ? 'เลือกสกินตัวหมากทั้ง 2 ฝั่งหรือแยกเฉพาะฝั่งขาว-ดำได้อิสระ'
+        : 'เลือกเปลี่ยนธีมสี ลวดลาย และแสงกรอบกระดานได้ทันที';
+
+  const randomLabel =
+    tab === 'effect' ? 'สุ่มเอฟเฟกต์' : tab === 'skin' ? 'สุ่มสกิน' : 'สุ่มกระดาน';
 
   return (
     <div
@@ -346,7 +366,7 @@ export function AppearanceModal({
         className="w-full max-w-[820px] max-h-[88dvh] rounded-[20px] border-[1.5px] flex flex-col overflow-hidden shadow-2xl animate-[modalPop_0.2s_ease-out]"
         style={{
           background: 'linear-gradient(180deg, rgba(22,30,33,0.98) 0%, rgba(6,9,10,0.99) 100%)',
-          borderColor: tab === 'effect_style' ? activeEffect.primaryHex : accentCss,
+          borderColor: tab === 'effect' ? activeEffect.primaryHex : accentCss,
           boxShadow: `0 24px 60px rgba(0,0,0,0.85), 0 0 28px ${argbToCss(withAlpha(accent, 45))}`,
         }}
         onClick={(e) => e.stopPropagation()}
@@ -358,13 +378,9 @@ export function AppearanceModal({
               className="text-[17px] sm:text-[19px] font-black text-white truncate"
               style={{ textShadow: `0 0 10px ${argbToCss(withAlpha(accent, 140))}` }}
             >
-              {tab === 'effect_style' ? 'รูปแบบเอฟเฟกต์ (EFFECT STYLE)' : 'ปรับแต่งกระดานและตัวหมาก'}
+              {titleText}
             </h2>
-            <p className="text-[11.5px] text-[#8E999B] mt-0.5 truncate">
-              {tab === 'effect_style'
-                ? 'เลือกสลับได้ทันที 5 โหมดเอฟเฟกต์โดยไม่ต้องเริ่มเกมใหม่'
-                : 'เลือกเปลี่ยนได้ทันที 10 รูปแบบกระดาน และ 10 สกินตัวหมากไม่ซ้ำแบบ'}
-            </p>
+            <p className="text-[11.5px] text-[#8E999B] mt-0.5 truncate">{subText}</p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -377,7 +393,7 @@ export function AppearanceModal({
               }}
             >
               <Shuffle className="w-3.5 h-3.5 shrink-0" style={{ color: accentCss }} />
-              <span>{tab === 'effect_style' ? 'สุ่มเอฟเฟกต์' : 'สุ่มชุด'}</span>
+              <span>{randomLabel}</span>
             </button>
             <button
               type="button"
@@ -395,80 +411,96 @@ export function AppearanceModal({
 
         {/* Mode Tabs */}
         <div className="px-4 pt-2.5 pb-1 shrink-0">
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-[12px] bg-[#090D0F] border border-white/10">
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-[12px] bg-[#090D0F] border border-white/10">
             <button
               type="button"
               onClick={() => {
                 Sfx.play(SfxId.CLICK);
-                setTab('board_skin');
+                setTab('board');
               }}
-              className="h-[36px] rounded-[9px] text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="h-[36px] rounded-[9px] text-[12px] sm:text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               style={
-                tab === 'board_skin'
+                tab === 'board'
                   ? { backgroundColor: accentCss, color: '#050809' }
                   : { color: '#9AA6A9' }
               }
             >
               <Palette className="w-3.5 h-3.5 shrink-0" />
-              <span>กระดาน & สกินหมาก</span>
+              <span>กระดาน (10)</span>
             </button>
             <button
               type="button"
               onClick={() => {
                 Sfx.play(SfxId.CLICK);
-                setTab('effect_style');
+                setTab('skin');
               }}
-              className="h-[36px] rounded-[9px] text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="h-[36px] rounded-[9px] text-[12px] sm:text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               style={
-                tab === 'effect_style'
+                tab === 'skin'
+                  ? { backgroundColor: accentCss, color: '#050809' }
+                  : { color: '#9AA6A9' }
+              }
+            >
+              <Crown className="w-3.5 h-3.5 shrink-0" />
+              <span>สกินหมาก (10)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                Sfx.play(SfxId.CLICK);
+                setTab('effect');
+              }}
+              className="h-[36px] rounded-[9px] text-[12px] sm:text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              style={
+                tab === 'effect'
                   ? { backgroundColor: activeEffect.primaryHex, color: '#050809' }
                   : { color: '#9AA6A9' }
               }
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>รูปแบบเอฟเฟกต์ ({activeEffect.code})</span>
+              <span>เอฟเฟกต์ (5)</span>
             </button>
           </div>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-5">
-          {tab === 'board_skin' ? (
-            <>
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-[14px] font-bold text-white">รูปแบบกระดาน (10 แบบ)</h3>
-                  <span className="text-[11.5px] font-medium text-[#8E999B]">
-                    กำลังใช้: {BOARD_THEMES[activeBoardTheme]?.name}
-                  </span>
-                </div>
-                <BoardThemeGrid
-                  selectedId={activeBoardTheme}
-                  accent={accent}
-                  onSelect={onSelectBoardTheme}
-                />
+        <div className="flex-1 overflow-y-auto p-4">
+          {tab === 'board' && (
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[14px] font-bold text-white">รูปแบบกระดาน (10 แบบ)</h3>
+                <span className="text-[11.5px] font-medium text-[#8E999B]">
+                  กำลังใช้: {BOARD_THEMES[activeBoardTheme]?.name}
+                </span>
               </div>
+              <BoardThemeGrid
+                selectedId={activeBoardTheme}
+                accent={accent}
+                onSelect={onSelectBoardTheme}
+              />
+            </div>
+          )}
 
-              <div className="h-px bg-white/10" />
-
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-[14px] font-bold text-white">สกินตัวหมาก (10 แบบไม่ซ้ำ)</h3>
-                  <span className="text-[11.5px] font-medium text-[#8E999B]">
-                    ขาว: {PIECE_SKINS[settings.pieceSkinWhite]?.name} · ดำ: {PIECE_SKINS[settings.pieceSkinBlack]?.name}
-                  </span>
-                </div>
-                <PieceSkinGrid
-                  skinWhite={settings.pieceSkinWhite}
-                  skinBlack={settings.pieceSkinBlack}
-                  accent={accent}
-                  onPickBoth={(id) => Prefs.setBothPieceSkins(id)}
-                  onPickWhite={(id) => Prefs.update({ pieceSkinWhite: id })}
-                  onPickBlack={(id) => Prefs.update({ pieceSkinBlack: id })}
-                />
+          {tab === 'skin' && (
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[14px] font-bold text-white">สกินตัวหมาก (10 แบบไม่ซ้ำ)</h3>
+                <span className="text-[11.5px] font-medium text-[#8E999B]">
+                  ขาว: {PIECE_SKINS[settings.pieceSkinWhite]?.name} · ดำ: {PIECE_SKINS[settings.pieceSkinBlack]?.name}
+                </span>
               </div>
-            </>
-          ) : (
+              <PieceSkinGrid
+                skinWhite={settings.pieceSkinWhite}
+                skinBlack={settings.pieceSkinBlack}
+                accent={accent}
+                onPickBoth={(id) => Prefs.setBothPieceSkins(id)}
+                onPickWhite={(id) => Prefs.update({ pieceSkinWhite: id })}
+                onPickBlack={(id) => Prefs.update({ pieceSkinBlack: id })}
+              />
+            </div>
+          )}
+
+          {tab === 'effect' && (
             <EffectStyleGrid
               selectedId={settings.effectStyle}
               accent={accent}

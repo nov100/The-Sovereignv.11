@@ -101,15 +101,6 @@ export function MainMenu({
 
       <div className="relative z-10 w-full h-full max-w-[520px] mx-auto flex flex-col items-center px-6 pt-6 sm:pt-8 pb-4">
         <div className="flex flex-col items-center text-center">
-          <img
-            src="/assets/aistudio/file_00000000cb408211b3d2cc9a32d58c56_20ce4e63.png"
-            alt="The Sovereign Logo"
-            referrerPolicy="no-referrer"
-            className="w-[62px] h-[62px] sm:w-[72px] sm:h-[72px] rounded-[16px] object-cover mb-2.5 border border-white/20"
-            style={{
-              boxShadow: `0 0 22px ${argbToCss(withAlpha(accent, 110))}, 0 8px 20px rgba(0,0,0,0.75)`,
-            }}
-          />
           <h1
             className="font-display text-[28px] sm:text-[34px] font-black tracking-[0.12em] text-center uppercase"
             style={{
