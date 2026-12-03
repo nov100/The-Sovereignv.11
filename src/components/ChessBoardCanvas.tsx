@@ -1,5 +1,13 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { PieceArt, PieceBitmaps, SciFiDecor } from '../engine/art';
+import {
+  GfxQuality,
+  TileRippleManager,
+  drawArenaBackdrop,
+  drawCriticalEdgeVignette,
+  drawPieceMetallicSheen,
+  drawPieceSheenUnderlay,
+} from '../engine/boardGraphics';
 import { EffectManager, EffectStyleId } from '../engine/effectStyles';
 import { Ease, PIF, ParticleSystem, Pt, Ring, lerp, lerpColor, lerpPt, withAlpha } from '../engine/fx';
 import { argbToCss, boardThemeOf, glowColor, pieceAccent } from '../engine/prefs';
@@ -167,6 +175,12 @@ export interface ChessBoardProps {
   pieceFxEnabled?: boolean;
   captureTransformEnabled?: boolean;
   effectStyle?: number;
+  gfxArenaBackdrop?: boolean;
+  gfxPieceSheen?: boolean;
+  gfxTileRipple?: boolean;
+  gfxEdgeVignette?: boolean;
+  gfxQualityEnabled?: boolean;
+  gfxQualityLevel?: number;
   glowEnabled: boolean;
   glowColorBlackIdx: number;
   glowColorWhiteIdx: number;
@@ -244,6 +258,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     decor: new SciFiDecor(),
     particles: new ParticleSystem(),
     effectMgr: new EffectManager(),
+    tileRipple: new TileRippleManager(),
     prevEffectStyle: (props.effectStyle ?? 0) as EffectStyleId,
     skinFxList: [] as SkinFx[],
     shockAt: -1,
@@ -306,6 +321,14 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
   const particlesOn = () => propsRef.current.particlesEnabled;
   const activeEffectStyle = (): EffectStyleId =>
     Math.max(0, Math.min(4, Math.round(propsRef.current.effectStyle ?? 0))) as EffectStyleId;
+  const gfxQuality = (): GfxQuality =>
+    (propsRef.current.gfxQualityEnabled ?? true)
+      ? (Math.max(0, Math.min(2, Math.round(propsRef.current.gfxQualityLevel ?? 2))) as GfxQuality)
+      : 0;
+  const dprCapForQuality = (): number => {
+    const q = gfxQuality();
+    return q === 2 ? 2 : q === 1 ? 1.5 : 1;
+  };
 
   const cloneBoard = (b: (Piece | null)[][]): (Piece | null)[][] =>
     b.map((row) => row.map((p) => (p ? { white: p.white, kind: p.kind } : null)));
@@ -971,14 +994,17 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
           ended = true;
           if (isCheckNow) {
             isMate = true;
-            if (skinFxOn()) {
-              for (let kr = 0; kr <= 7; kr++) {
-                for (let kc = 0; kc <= 7; kc++) {
-                  const kp = s.board[kr][kc];
-                  if (kp && kp.kind === 'K' && kp.white === s.turnWhite) {
-                    const nowM = performance.now();
-                    const ctr = tileCenter(kr, kc);
-                    const u = s.unitPx;
+            for (let kr = 0; kr <= 7; kr++) {
+              for (let kc = 0; kc <= 7; kc++) {
+                const kp = s.board[kr][kc];
+                if (kp && kp.kind === 'K' && kp.white === s.turnWhite) {
+                  const nowM = performance.now();
+                  const ctr = tileCenter(kr, kc);
+                  const u = s.unitPx;
+                  if (propsRef.current.gfxTileRipple ?? true) {
+                    s.tileRipple.onVictoryFinisher(kr, kc, nowM + 160, captureColor());
+                  }
+                  if (skinFxOn()) {
                     s.skinFxList.push({
                       kind: 6,
                       start: nowM + 180,
@@ -1008,8 +1034,8 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
                     s.shakeAmp = u * 0.28;
                     s.flashColor = captureColor();
                     s.flashStart = nowM + 180;
-                    break;
                   }
+                  break;
                 }
               }
             }
@@ -1294,6 +1320,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     s.rings = [];
     s.particles.clear();
     s.effectMgr.clear();
+    s.tileRipple.clear();
     s.skinFxList = [];
     s.shockAt = -1;
     s.dustAt = -1;
@@ -1409,7 +1436,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       if (!parent) return;
       const cssW = parent.clientWidth;
       const cssH = parent.clientHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, dprCapForQuality());
       canvas.width = Math.round(cssW * dpr);
       canvas.height = Math.round(cssH * dpr);
       stRef.current.cssW = cssW;
@@ -1937,6 +1964,12 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
         );
       }
 
+      if (propsRef.current.gfxTileRipple ?? true) {
+        const landR = victim ? victimR : m.tr;
+        const landC = victim ? victimC : m.tc;
+        s.tileRipple.onLand(landR, landC, now, victim ? captureColor() : pCol, Boolean(victim));
+      }
+
       s.shakeStart = now;
       s.shakeAmp = u * (m.piece.kind === 'R' || m.piece.kind === 'N' ? 0.11 : 0.07);
       Sfx.playEffect(victim ? 'capture' : 'land', fxStyle);
@@ -2063,6 +2096,9 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
 
         if (victim.kind === 'K') {
           s.shakeAmp = u * 0.38;
+          if (propsRef.current.gfxTileRipple ?? true) {
+            s.tileRipple.onVictoryFinisher(victimR, victimC, now + 220, pCol);
+          }
           if (fxStyle === 0) {
             s.rings.push({
               x: victimCtr.x,
@@ -4001,6 +4037,9 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       const tilt = pieceTilt();
       const dustFade = s.dustAt >= 0 && now >= s.dustAt ? Math.max(0, Math.min(1, 1 - (now - s.dustAt) / 900)) : 1;
       const fxOn = skinFxOn();
+      const sheenOn = propsRef.current.gfxPieceSheen ?? true;
+      const quality = gfxQuality();
+      const checkedKingNow = s.fideRules && !s.gameOver && inCheck(s.turnWhite);
 
       for (const item of items) {
         if (dustFade <= 0) break;
@@ -4097,6 +4136,24 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
           continue;
         }
 
+        if (sheenOn) {
+          const isCheckedK = checkedKingNow && item.piece.kind === 'K' && item.piece.white === s.turnWhite;
+          drawPieceSheenUnderlay(
+            ctx,
+            item.x,
+            item.y,
+            item.size,
+            tilt,
+            item.lift,
+            item.piece.kind,
+            item.accent,
+            time,
+            isCheckedK,
+            item.piece.white === s.turnWhite,
+            quality
+          );
+        }
+
         if (item.formPhase && item.formPhase > 0.01) {
           s.art.drawTransformedAvatar(
             ctx,
@@ -4132,6 +4189,10 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
           fxOn,
           item.rotAngle ?? 0
         );
+        if (sheenOn && itemAlpha > 0.6) {
+          const seed = (item.piece.white ? 0.4 : 1.9) + (item.piece.kind.charCodeAt(0) % 7) * 0.55;
+          drawPieceMetallicSheen(ctx, item.x, item.y, item.size, item.lift, item.accent, time, seed, quality);
+        }
         if (
           fxOn &&
           item.piece.kind === 'K' &&
@@ -4258,7 +4319,14 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
         s.lastFrame = now;
         step(now, dt);
 
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const quality = gfxQuality();
+        const dpr = Math.min(window.devicePixelRatio || 1, dprCapForQuality());
+        const targetPW = Math.round(w * dpr);
+        const targetPH = Math.round(h * dpr);
+        if (canvas.width !== targetPW || canvas.height !== targetPH) {
+          canvas.width = targetPW;
+          canvas.height = targetPH;
+        }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
 
@@ -4280,6 +4348,9 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
 
         const activeBoardTheme = boardThemeOf(s.themeTargetId);
         s.decor.drawBackground(ctx, w, h, accent, time);
+        if (propsRef.current.gfxArenaBackdrop ?? true) {
+          drawArenaBackdrop(ctx, w, h, accent, time, quality);
+        }
         s.decor.drawFrame(
           ctx,
           vp,
@@ -4293,6 +4364,9 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
         );
 
         drawTiles(now, time, accent);
+        if (propsRef.current.gfxTileRipple ?? true) {
+          s.tileRipple.drawUnderPieces(ctx, vp, s.flipped, u, now, quality);
+        }
         const fxStyle = activeEffectStyle();
         const selPt = s.selected ? tileCenter(s.selected[0], s.selected[1]) : null;
         s.effectMgr.drawUnderPieces(ctx, fxStyle, time, now, selPt, now - s.selStart, u, pieceTilt(), skinFxOn());
@@ -4303,6 +4377,9 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
         if (skinFxOn()) drawSkinFx(now);
         if (fxStyle === 0) drawTransformTargetLock(now, time);
         drawPieces(now, time);
+        if (propsRef.current.gfxTileRipple ?? true) {
+          s.tileRipple.drawOverPieces(ctx, vp, s.flipped, u, pieceTilt(), now, quality);
+        }
         s.effectMgr.drawOverPieces(
           ctx,
           fxStyle,
@@ -4327,6 +4404,23 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
           } else if (p > 1) {
             s.flashStart = -1;
           }
+        }
+
+        if (propsRef.current.gfxEdgeVignette ?? true) {
+          const activeCheck = s.fideRules && !s.gameOver && inCheck(s.turnWhite);
+          const playerTimed =
+            s.moveLimitMs > 0 &&
+            !s.gameOver &&
+            !(propsRef.current.botMode && s.turnWhite !== propsRef.current.playerWhite);
+          drawCriticalEdgeVignette(
+            ctx,
+            w,
+            h,
+            time,
+            activeCheck,
+            playerTimed ? s.remainingMs : 0,
+            playerTimed ? s.moveLimitMs : 0
+          );
         }
 
         drawClocks(now, accent);

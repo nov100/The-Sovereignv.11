@@ -502,6 +502,12 @@ export default function App() {
                 pieceFxEnabled={settings.pieceFx}
                 captureTransformEnabled={settings.captureTransform}
                 effectStyle={settings.effectStyle}
+                gfxArenaBackdrop={settings.gfxArenaBackdrop}
+                gfxPieceSheen={settings.gfxPieceSheen}
+                gfxTileRipple={settings.gfxTileRipple}
+                gfxEdgeVignette={settings.gfxEdgeVignette}
+                gfxQualityEnabled={settings.gfxQualityEnabled}
+                gfxQualityLevel={settings.gfxQualityLevel}
                 glowEnabled={settings.pieceGlow}
                 glowColorBlackIdx={settings.glowColorBlack}
                 glowColorWhiteIdx={settings.glowColorWhite}

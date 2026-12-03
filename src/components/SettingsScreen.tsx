@@ -460,6 +460,82 @@ export function SettingsScreen({
             />
           </Card>
 
+          <SectionTitle text="กราฟิกเสริม 2.5D (GRAPHICS)" accent={accent} />
+          <Card accent={accent}>
+            <SwitchRow
+              accent={accent}
+              title="พื้นหลังสนามประลองเคลื่อนไหว"
+              sub="วงแหวนพลังงาน เส้นกริดมิติลึก และละอองแสงลอยรอบกระดาน"
+              checked={settings.gfxArenaBackdrop}
+              onChange={(v) => Prefs.update({ gfxArenaBackdrop: v })}
+            />
+            <Divider />
+            <SwitchRow
+              accent={accent}
+              title="แสงสะท้อนและออร่าตัวหมาก"
+              sub="แสงเงาโลหะไหลผ่านตัวหมาก ออร่าคิง/ควีน และวงเตือนเมื่อถูกรุก"
+              checked={settings.gfxPieceSheen}
+              onChange={(v) => Prefs.update({ gfxPieceSheen: v })}
+            />
+            <Divider />
+            <SwitchRow
+              accent={accent}
+              title="เอฟเฟกต์พื้นช่องและฉากปิดเกม"
+              sub="คลื่นกระเพื่อมตอนลงจอด รอยพลังงานจุดกินหมาก และท่าปิดเกม"
+              checked={settings.gfxTileRipple}
+              onChange={(v) => Prefs.update({ gfxTileRipple: v })}
+            />
+            <Divider />
+            <SwitchRow
+              accent={accent}
+              title="ขอบจอเตือนจังหวะสำคัญ"
+              sub="แสงเตือนขอบจอเวลาคิงถูกรุก หรือเวลาเดินเหลือต่ำกว่า 10 วินาที"
+              checked={settings.gfxEdgeVignette}
+              onChange={(v) => Prefs.update({ gfxEdgeVignette: v })}
+            />
+            <Divider />
+            <SwitchRow
+              accent={accent}
+              title="ปรับระดับคุณภาพกราฟิก"
+              sub="เปิดเพื่อปรับความละเอียดและแสงฟุ้ง (ต่ำ / กลาง / สูง) หรือปิดเพื่อใช้โหมดประหยัด"
+              checked={settings.gfxQualityEnabled}
+              onChange={(v) => Prefs.update({ gfxQualityEnabled: v })}
+            />
+            {settings.gfxQualityEnabled && (
+              <div className="grid grid-cols-3 gap-1.5 mt-2.5">
+                {(['ต่ำ', 'กลาง', 'สูง'] as const).map((label, idx) => {
+                  const on = settings.gfxQualityLevel === idx;
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => {
+                        Sfx.play(SfxId.CLICK);
+                        Prefs.update({ gfxQualityLevel: idx });
+                      }}
+                      style={
+                        on
+                          ? {
+                              background: `linear-gradient(180deg, ${argbToCss(accent)} 0%, ${argbToCss(lerpColor(accent, 0xff000000, 0.4))} 100%)`,
+                              borderColor: argbToCss(lerpColor(accent, 0xffffffff, 0.5)),
+                              color: '#0A0E0F',
+                            }
+                          : {
+                              background: 'linear-gradient(180deg, #20292B 0%, #0A0E0F 100%)',
+                              borderColor: argbToCss(withAlpha(accent, 90)),
+                              color: '#FFFFFF',
+                            }
+                      }
+                      className="h-[38px] rounded-[10px] border text-[13px] font-bold transition-transform active:scale-[0.96] cursor-pointer"
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+
           <SectionTitle text="สกินตัวหมาก 10 แบบและไฟเรืองแสง" accent={accent} />
           <Card accent={accent}>
             <PickerTriggerRow
