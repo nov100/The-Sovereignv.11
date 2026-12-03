@@ -48,6 +48,9 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          if [ -d android-assets/res ]; then
+            cp -rf android-assets/res/* android/app/src/main/res/
+          fi
           echo "sdk.dir=${ANDROID_HOME:-/usr/local/lib/android/sdk}" > android/local.properties
 
       - name: Build Debug APK

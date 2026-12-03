@@ -266,7 +266,9 @@ export function SettingsScreen({
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const accent = accentOf(settings.boardTheme);
-  const activeEffect = effectStyleOf(settings.effectStyle);
+  const whiteEffect = effectStyleOf(settings.effectStyleWhite);
+  const blackEffect = effectStyleOf(settings.effectStyleBlack);
+  const sameEffect = whiteEffect.id === blackEffect.id;
 
   let stepIdx = 1;
   let bestDiff = Infinity;
@@ -359,7 +361,18 @@ export function SettingsScreen({
                 สกิน: <strong className="text-white">{PIECE_SKINS[settings.pieceSkinWhite]?.name}</strong> / <strong className="text-white">{PIECE_SKINS[settings.pieceSkinBlack]?.name}</strong>
               </span>
               <span>
-                เอฟเฟกต์: <strong style={{ color: activeEffect.primaryHex }}>{activeEffect.code} · {activeEffect.thName}</strong>
+                เอฟเฟกต์:{' '}
+                {sameEffect ? (
+                  <strong style={{ color: whiteEffect.primaryHex }}>
+                    {whiteEffect.code} · {whiteEffect.thName}
+                  </strong>
+                ) : (
+                  <>
+                    <strong style={{ color: whiteEffect.primaryHex }}>ขาว: {whiteEffect.thName}</strong>
+                    {' / '}
+                    <strong style={{ color: blackEffect.primaryHex }}>ดำ: {blackEffect.thName}</strong>
+                  </>
+                )}
               </span>
             </div>
             <Divider />

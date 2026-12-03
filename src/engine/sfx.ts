@@ -424,7 +424,7 @@ class SfxEngine {
   }
 
   playEffect(event: 'select' | 'move' | 'land' | 'capture', styleId?: number) {
-    const style = styleId ?? Prefs.get().effectStyle ?? 0;
+    const style = styleId ?? Prefs.get().effectStyleWhite ?? Prefs.get().effectStyle ?? 0;
     const map: Record<number, Record<'select' | 'move' | 'land' | 'capture', SfxId>> = {
       0: {
         select: SfxId.SELECT,

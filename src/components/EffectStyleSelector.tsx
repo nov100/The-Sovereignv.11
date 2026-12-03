@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Sparkles } from 'lucide-react';
+import { ArrowLeftRight, Check, Sparkles } from 'lucide-react';
 import {
   EFFECT_STYLES,
   EffectStyleId,
@@ -10,7 +10,7 @@ import {
 } from '../engine/effectStyles';
 import { withAlpha } from '../engine/fx';
 import { argbToCss } from '../engine/prefs';
-import { Sfx } from '../engine/sfx';
+import { Sfx, SfxId } from '../engine/sfx';
 
 function MiniEffectCanvas({
   styleId,
@@ -54,8 +54,10 @@ function MiniEffectCanvas({
 
 function LiveEffectPreviewBox({
   styleMeta,
+  sideLabel,
 }: {
   styleMeta: EffectStyleMeta;
+  sideLabel?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [phase, setPhase] = useState<PreviewPhase>('auto');
@@ -103,7 +105,12 @@ function LiveEffectPreviewBox({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[12px]">
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            {sideLabel && (
+              <span className="px-1.5 py-0.5 rounded-[5px] bg-white/10 text-white text-[10.5px] font-bold">
+                {sideLabel}
+              </span>
+            )}
             <span className="font-display font-bold tracking-[0.08em]" style={{ color: styleMeta.primaryHex }}>
               {styleMeta.code} — {styleMeta.name}
             </span>
@@ -154,41 +161,151 @@ function LiveEffectPreviewBox({
 }
 
 export function EffectStyleGrid({
-  selectedId,
+  styleWhite,
+  styleBlack,
   accent,
-  onSelect,
+  onPickBoth,
+  onPickWhite,
+  onPickBlack,
+  onSwap,
   showLivePreview = true,
 }: {
-  selectedId: number;
+  styleWhite: number;
+  styleBlack: number;
   accent: number;
-  onSelect: (id: EffectStyleId) => void;
+  onPickBoth: (id: EffectStyleId) => void;
+  onPickWhite: (id: EffectStyleId) => void;
+  onPickBlack: (id: EffectStyleId) => void;
+  onSwap?: () => void;
   showLivePreview?: boolean;
 }) {
-  const activeMeta = effectStyleOf(selectedId);
+  const [target, setTarget] = useState<'both' | 'white' | 'black'>('both');
   const accentCss = argbToCss(accent);
+
+  const previewMeta =
+    target === 'black' ? effectStyleOf(styleBlack) : effectStyleOf(styleWhite);
+
+  const whiteMeta = effectStyleOf(styleWhite);
+  const blackMeta = effectStyleOf(styleBlack);
+  const sideLabel =
+    target === 'white'
+      ? 'ฝั่งขาว'
+      : target === 'black'
+        ? 'ฝั่งดำ'
+        : styleWhite === styleBlack
+          ? 'ทั้ง 2 ฝั่ง'
+          : 'ตัวอย่างฝั่งขาว';
+
+  const handlePick = (id: EffectStyleId) => {
+    Sfx.unlock();
+    Sfx.playEffect('select', id);
+    if (target === 'both') onPickBoth(id);
+    else if (target === 'white') onPickWhite(id);
+    else onPickBlack(id);
+  };
 
   return (
     <div>
-      {showLivePreview && <LiveEffectPreviewBox styleMeta={activeMeta} />}
+      {/* Target selector tabs + swap White/Black effects */}
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-[10px] bg-[#0A0E0F] border border-white/10 flex-1 min-w-[230px]">
+          {(
+            [
+              ['both', 'ใช้ทั้ง 2 ฝั่ง'],
+              ['white', 'เฉพาะฝั่งขาว'],
+              ['black', 'เฉพาะฝั่งดำ'],
+            ] as const
+          ).map(([key, label]) => {
+            const on = target === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  Sfx.play(SfxId.CLICK);
+                  setTarget(key);
+                }}
+                className="h-[34px] px-2 rounded-[7px] text-[12px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                style={
+                  on
+                    ? {
+                        backgroundColor: accentCss,
+                        color: '#070B0C',
+                      }
+                    : {
+                        color: '#9AA6A9',
+                      }
+                }
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        {onSwap && (
+          <button
+            type="button"
+            onClick={() => {
+              Sfx.play(SfxId.CLICK);
+              onSwap();
+            }}
+            className="h-[42px] px-3 rounded-[10px] border text-[12px] font-bold text-white flex items-center gap-1.5 hover:brightness-110 active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+            style={{
+              background: 'linear-gradient(180deg, #20292B 0%, #0A0E0F 100%)',
+              borderColor: argbToCss(withAlpha(accent, 110)),
+            }}
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" style={{ color: accentCss }} />
+            <span>สลับขาว-ดำ</span>
+          </button>
+        )}
+      </div>
+
+      {/* Quick current white/black summary strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 mb-2.5 rounded-[9px] bg-[#0B1012] border border-white/10 text-[11.5px]">
+        <div className="flex items-center gap-1.5">
+          <span className="inline-block w-2.5 h-2.5 rounded-full bg-white border border-white/40" />
+          <span className="text-[#9AA6A9]">ฝั่งขาว:</span>
+          <strong style={{ color: whiteMeta.primaryHex }}>
+            {whiteMeta.code} · {whiteMeta.thName}
+          </strong>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#1C2326] border border-white/45" />
+          <span className="text-[#9AA6A9]">ฝั่งดำ:</span>
+          <strong style={{ color: blackMeta.primaryHex }}>
+            {blackMeta.code} · {blackMeta.thName}
+          </strong>
+        </div>
+      </div>
+
+      {showLivePreview && <LiveEffectPreviewBox styleMeta={previewMeta} sideLabel={sideLabel} />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
         {EFFECT_STYLES.map((item) => {
-          const active = item.id === activeMeta.id;
+          const isWhite = item.id === whiteMeta.id;
+          const isBlack = item.id === blackMeta.id;
+          const active =
+            target === 'both' ? isWhite && isBlack : target === 'white' ? isWhite : isBlack;
+          const partialSide = target === 'both' && isWhite !== isBlack;
+
           return (
             <button
               key={item.key}
               type="button"
-              onClick={() => {
-                Sfx.unlock();
-                Sfx.playEffect('select', item.id);
-                onSelect(item.id);
-              }}
+              onClick={() => handlePick(item.id)}
               className="relative rounded-[12px] border p-2.5 flex flex-col items-stretch text-left transition-all hover:brightness-110 active:scale-[0.98] cursor-pointer"
               style={{
-                background: active
-                  ? `linear-gradient(180deg, ${argbToCss(withAlpha(item.accentArgb, 42))} 0%, #090D0E 100%)`
-                  : 'linear-gradient(180deg, #182023 0%, #080C0D 100%)',
-                borderColor: active ? item.primaryHex : 'rgba(255,255,255,0.12)',
+                background:
+                  active || partialSide
+                    ? `linear-gradient(180deg, ${argbToCss(withAlpha(item.accentArgb, active ? 42 : 24))} 0%, #090D0E 100%)`
+                    : 'linear-gradient(180deg, #182023 0%, #080C0D 100%)',
+                borderColor: active
+                  ? item.primaryHex
+                  : partialSide
+                    ? argbToCss(withAlpha(item.accentArgb, 165))
+                    : 'rgba(255,255,255,0.12)',
                 borderWidth: active ? '2px' : '1px',
                 boxShadow: active ? `0 0 16px ${argbToCss(withAlpha(item.accentArgb, 60))}` : 'none',
               }}
@@ -203,7 +320,20 @@ export function EffectStyleGrid({
                 </span>
               )}
 
-              <MiniEffectCanvas styleId={item.id} active={active} />
+              {partialSide && (
+                <span
+                  className="absolute top-2 right-2 px-1.5 py-0.5 rounded-[5px] text-[10px] font-bold z-10 border"
+                  style={{
+                    backgroundColor: isWhite ? '#F4F7F8' : '#101618',
+                    color: isWhite ? '#050809' : '#FFFFFF',
+                    borderColor: item.primaryHex,
+                  }}
+                >
+                  {isWhite ? 'ขาว' : 'ดำ'}
+                </span>
+              )}
+
+              <MiniEffectCanvas styleId={item.id} active={active || partialSide} />
 
               <div className="mt-2 min-w-0">
                 <div className="flex items-center gap-1.5 text-[10.5px] font-bold tracking-[0.06em]" style={{ color: item.primaryHex }}>
@@ -214,7 +344,7 @@ export function EffectStyleGrid({
                 </div>
                 <div
                   className="text-[12.5px] font-black mt-0.5 truncate"
-                  style={{ color: active ? '#FFFFFF' : '#E2EAEC' }}
+                  style={{ color: active || partialSide ? '#FFFFFF' : '#E2EAEC' }}
                 >
                   {item.name}
                 </div>

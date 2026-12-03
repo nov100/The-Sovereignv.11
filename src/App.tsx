@@ -617,7 +617,9 @@ export default function App() {
                 particlesEnabled={settings.particles}
                 pieceFxEnabled={settings.pieceFx}
                 captureTransformEnabled={settings.captureTransform}
-                effectStyle={settings.effectStyle}
+                effectStyle={settings.effectStyleWhite}
+                effectStyleWhite={settings.effectStyleWhite}
+                effectStyleBlack={settings.effectStyleBlack}
                 gfxArenaBackdrop={settings.gfxArenaBackdrop}
                 gfxPieceSheen={settings.gfxPieceSheen}
                 gfxTileRipple={settings.gfxTileRipple}

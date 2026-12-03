@@ -321,14 +321,15 @@ export function AppearanceModal({
   }, [initialTab]);
 
   const accentCss = argbToCss(accent);
-  const activeEffect = effectStyleOf(settings.effectStyle);
+  const activeEffect = effectStyleOf(settings.effectStyleWhite);
 
   const handleRandomize = () => {
     Sfx.play(SfxId.SELECT);
     if (tab === 'effect') {
-      const nextFx = Math.floor(Math.random() * EFFECT_STYLES.length);
-      Prefs.update({ effectStyle: nextFx });
-      Sfx.playEffect('select', nextFx);
+      const nextWhite = Math.floor(Math.random() * EFFECT_STYLES.length);
+      const nextBlack = Math.floor(Math.random() * EFFECT_STYLES.length);
+      Prefs.update({ effectStyleWhite: nextWhite, effectStyleBlack: nextBlack });
+      Sfx.playEffect('select', nextWhite);
       return;
     }
     if (tab === 'skin') {
@@ -349,7 +350,7 @@ export function AppearanceModal({
 
   const subText =
     tab === 'effect'
-      ? 'ดูตัวอย่างสดและเลือกสลับได้ทันที 5 โหมดโดยไม่ต้องเริ่มเกมใหม่'
+      ? 'ดูตัวอย่างสดและเลือกเอฟเฟกต์ทั้ง 2 ฝั่งหรือแยกเฉพาะฝั่งขาว-ดำได้อิสระ 5 โหมด'
       : tab === 'skin'
         ? 'เลือกสกินตัวหมากทั้ง 2 ฝั่งหรือแยกเฉพาะฝั่งขาว-ดำได้อิสระ'
         : 'เลือกเปลี่ยนธีมสี ลวดลาย และแสงกรอบกระดานได้ทันที';
@@ -502,9 +503,13 @@ export function AppearanceModal({
 
           {tab === 'effect' && (
             <EffectStyleGrid
-              selectedId={settings.effectStyle}
+              styleWhite={settings.effectStyleWhite}
+              styleBlack={settings.effectStyleBlack}
               accent={accent}
-              onSelect={(id) => Prefs.update({ effectStyle: id })}
+              onPickBoth={(id) => Prefs.setBothEffectStyles(id)}
+              onPickWhite={(id) => Prefs.update({ effectStyleWhite: id })}
+              onPickBlack={(id) => Prefs.update({ effectStyleBlack: id })}
+              onSwap={() => Prefs.swapEffectStyles()}
             />
           )}
         </div>

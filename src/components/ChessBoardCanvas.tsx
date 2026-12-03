@@ -74,6 +74,7 @@ interface MoveAnim {
   transformSfxPlayed: boolean;
   epVictim: { piece: Piece; r: number; c: number } | null;
   variant: number;
+  effectStyleId: EffectStyleId;
 }
 
 type DyingFxMode = 'normal' | 'slice' | 'crush' | 'vaporize' | 'shatter' | 'cleave';
@@ -181,6 +182,8 @@ export interface ChessBoardProps {
   pieceFxEnabled?: boolean;
   captureTransformEnabled?: boolean;
   effectStyle?: number;
+  effectStyleWhite?: number;
+  effectStyleBlack?: number;
   gfxArenaBackdrop?: boolean;
   gfxPieceSheen?: boolean;
   gfxTileRipple?: boolean;
@@ -271,7 +274,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     particles: new ParticleSystem(),
     effectMgr: new EffectManager(),
     tileRipple: new TileRippleManager(),
-    prevEffectStyle: (props.effectStyle ?? 0) as EffectStyleId,
+    prevEffectStyleKey: `${props.effectStyleWhite ?? props.effectStyle ?? 0}-${props.effectStyleBlack ?? props.effectStyle ?? 0}`,
     skinFxList: [] as SkinFx[],
     shockAt: -1,
     dustAt: -1,
@@ -331,8 +334,12 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
 
   const skinFxOn = () => propsRef.current.pieceFxEnabled ?? true;
   const particlesOn = () => propsRef.current.particlesEnabled;
-  const activeEffectStyle = (): EffectStyleId =>
-    Math.max(0, Math.min(4, Math.round(propsRef.current.effectStyle ?? 0))) as EffectStyleId;
+  const effectStyleFor = (white: boolean): EffectStyleId => {
+    const raw = white
+      ? (propsRef.current.effectStyleWhite ?? propsRef.current.effectStyle ?? 0)
+      : (propsRef.current.effectStyleBlack ?? propsRef.current.effectStyle ?? 0);
+    return Math.max(0, Math.min(4, Math.round(raw))) as EffectStyleId;
+  };
   const gfxQuality = (): GfxQuality =>
     (propsRef.current.gfxQualityEnabled ?? true)
       ? (Math.max(0, Math.min(2, Math.round(propsRef.current.gfxQualityLevel ?? 2))) as GfxQuality)
@@ -894,7 +901,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
             : Math.min(620, 250 + 70 * dist);
     const now = performance.now();
     const variant = Math.floor(Math.random() * 3);
-    const fxStyle = activeEffectStyle();
+    const fxStyle = effectStyleFor(piece.white);
     Sfx.playEffect('move', fxStyle);
     s.move = {
       piece,
@@ -911,6 +918,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       transformSfxPlayed: false,
       epVictim,
       variant,
+      effectStyleId: fxStyle,
     };
     if (fxStyle === 0) {
       if (skinFxOn()) skinMoveStart(piece, fr, fc, tr, tc, dur, impactFracFor(piece.kind, useTransform));
@@ -1236,6 +1244,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
         transformSfxPlayed: true,
         epVictim: null,
         variant: 0,
+        effectStyleId: s.move.effectStyleId,
       };
     } else {
       s.rookMove = null;
@@ -2036,7 +2045,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       const victimC = epCap ? epCap.c : m.tc;
       const u = s.unitPx;
       const pCol = skinFxOn() ? pieceAccent(m.piece.white) : neon();
-      const fxStyle = activeEffectStyle();
+      const fxStyle = m.effectStyleId;
 
       if (fxStyle === 0) {
         s.rings.push({ x: ctr.x, y: ctr.y, rx: u * 0.5, ry: u * 0.5 * tl, start: now, dur: 480, color: pCol, grow: 1.75 });
@@ -2405,10 +2414,13 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       const b = basePoint(4, 1);
       s.unitPx = Math.max(8, Math.hypot(b.x - a.x, b.y - a.y));
 
-      const fxStyle = activeEffectStyle();
-      if (s.prevEffectStyle !== fxStyle) {
-        s.prevEffectStyle = fxStyle;
+      const fxStyleKey = `${effectStyleFor(true)}-${effectStyleFor(false)}`;
+      if (s.prevEffectStyleKey !== fxStyleKey) {
+        s.prevEffectStyleKey = fxStyleKey;
       }
+
+      const selPiece = s.selected ? s.board[s.selected[0]][s.selected[1]] : null;
+      const selFxStyle: EffectStyleId = selPiece ? effectStyleFor(selPiece.white) : 0;
 
       if (
         (s.selected === null && s.selSeen !== null) ||
@@ -2416,19 +2428,20 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       ) {
         s.selSeen = s.selected ? [s.selected[0], s.selected[1]] : null;
         s.selStart = now;
-        if (s.selected && fxStyle > 0 && skinFxOn()) {
+        if (s.selected && selFxStyle > 0 && skinFxOn()) {
           const selPt = tileCenter(s.selected[0], s.selected[1]);
-          s.effectMgr.onPieceSelected(fxStyle, selPt.x, selPt.y, s.unitPx, pieceTilt(), particlesOn());
+          s.effectMgr.onPieceSelected(selFxStyle, selPt.x, selPt.y, s.unitPx, pieceTilt(), particlesOn());
         }
       }
 
       const m = s.move;
       if (m !== null) {
+        const mFxStyle = m.effectStyleId;
         const t = (now - m.start) / m.dur;
         if (m.transformCapture && !m.transformSfxPlayed && t >= 0.24) {
           m.transformSfxPlayed = true;
           Sfx.play(SfxId.TRANSFORM);
-          if (fxStyle === 0) {
+          if (mFxStyle === 0) {
             const pose = movePose(m, t);
             const ctr = tileCenter(pose.r, pose.c);
             const u = s.unitPx;
@@ -2455,7 +2468,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
           onImpact(m, now);
         }
         if (t >= 0.04 && t <= 0.96) {
-          if (fxStyle === 0) {
+          if (mFxStyle === 0) {
             if (!skinFxOn() || m.piece.kind === 'N') emitTrail(m, t);
             if (skinFxOn()) skinMoveStep(m, t);
             if (m.transformCapture && particlesOn() && t >= 0.32 && t <= 0.75) {
@@ -2479,7 +2492,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
           } else if (skinFxOn()) {
             const pose = movePose(m, t);
             const curPt = tileCenter(pose.r, pose.c);
-            s.effectMgr.onMoveStep(fxStyle, { x: curPt.x, y: curPt.y - pose.lift * s.unitPx * 0.42 }, particlesOn());
+            s.effectMgr.onMoveStep(mFxStyle, { x: curPt.x, y: curPt.y - pose.lift * s.unitPx * 0.42 }, particlesOn());
           }
         }
         if (t >= 1) {
@@ -2600,7 +2613,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       s.effectMgr.update(
         dt,
         now,
-        fxStyle,
+        selFxStyle,
         s.selected ? tileCenter(s.selected[0], s.selected[1]) : null,
         s.unitPx,
         pieceTilt(),
@@ -4486,22 +4499,23 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
         if (propsRef.current.gfxTileRipple ?? true) {
           s.tileRipple.drawUnderPieces(ctx, vp, s.flipped, u, now, quality);
         }
-        const fxStyle = activeEffectStyle();
+        const selPiece = s.selected ? s.board[s.selected[0]][s.selected[1]] : null;
+        const selFxStyle: EffectStyleId = selPiece ? effectStyleFor(selPiece.white) : 0;
         const selPt = s.selected ? tileCenter(s.selected[0], s.selected[1]) : null;
-        s.effectMgr.drawUnderPieces(ctx, fxStyle, time, now, selPt, now - s.selStart, u, pieceTilt(), skinFxOn());
+        s.effectMgr.drawUnderPieces(ctx, selFxStyle, time, now, selPt, now - s.selStart, u, pieceTilt(), skinFxOn());
         if (propsRef.current.showHints) drawHints(time, accent);
         if (propsRef.current.showGuide) drawGuide(time, accent);
         if (skinFxOn()) drawCheckThreats(time);
         drawRings(now);
         if (skinFxOn()) drawSkinFx(now);
-        if (fxStyle === 0) drawTransformTargetLock(now, time);
+        if (s.move?.effectStyleId === 0) drawTransformTargetLock(now, time);
         drawPieces(now, time);
         if (propsRef.current.gfxTileRipple ?? true) {
           s.tileRipple.drawOverPieces(ctx, vp, s.flipped, u, pieceTilt(), now, quality);
         }
         s.effectMgr.drawOverPieces(
           ctx,
-          fxStyle,
+          selFxStyle,
           time,
           now,
           selPt,
@@ -4660,7 +4674,8 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
         s.drag.active = true;
         if (!s.selected || s.selected[0] !== s.drag.r || s.selected[1] !== s.drag.c) {
           s.selected = [s.drag.r, s.drag.c];
-          Sfx.playEffect('select', activeEffectStyle());
+          const dragPc = s.board[s.drag.r][s.drag.c];
+          Sfx.playEffect('select', effectStyleFor(dragPc ? dragPc.white : s.turnWhite));
         }
       }
     }
@@ -4727,7 +4742,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     if (!from) {
       if (target && target.white === s.turnWhite) {
         s.selected = [r, c];
-        Sfx.playEffect('select', activeEffectStyle());
+        Sfx.playEffect('select', effectStyleFor(target.white));
       }
     } else if (from[0] === r && from[1] === c) {
       s.selected = null;
@@ -4735,7 +4750,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       const piece = s.board[from[0]][from[1]];
       if (target && target.white === s.turnWhite) {
         s.selected = [r, c];
-        Sfx.playEffect('select', activeEffectStyle());
+        Sfx.playEffect('select', effectStyleFor(target.white));
       } else if (piece && legal(piece, from[0], from[1], r, c)) {
         performMove(from[0], from[1], r, c, null);
       } else {

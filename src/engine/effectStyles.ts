@@ -846,13 +846,13 @@ export class EffectManager {
     tl: number,
     pieceFxEnabled: boolean
   ) {
-    if (styleId === 0 || !pieceFxEnabled) return;
+    if (!pieceFxEnabled) return;
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
     // 1. Selected piece floor aura (completely unique per mode!)
-    if (selectedPt) {
+    if (selectedPt && styleId > 0) {
       const fadeIn = Ease.clamp01(selAgeMs / 180);
       if (styleId === 1) {
         drawThunderSelectionUnder(ctx, selectedPt.x, selectedPt.y, u, tl, time, fadeIn);
@@ -889,13 +889,11 @@ export class EffectManager {
     particlesEnabled: boolean,
     pieceFxEnabled: boolean
   ) {
-    if (styleId === 0) return;
-
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
     // Selected piece subtle perimeter accents (drawn cleanly around rim, never occluding center)
-    if (selectedPt && pieceFxEnabled) {
+    if (selectedPt && pieceFxEnabled && styleId > 0) {
       const fadeIn = Ease.clamp01(selAgeMs / 180);
       if (styleId === 1) {
         drawThunderSelectionArcs(ctx, selectedPt.x, selectedPt.y, u, tl, time, fadeIn);

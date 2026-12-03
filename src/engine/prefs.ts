@@ -451,6 +451,8 @@ export interface SettingsState {
   glowColorWhite: number;
   fideRules: boolean;
   effectStyle: number;
+  effectStyleWhite: number;
+  effectStyleBlack: number;
   gfxArenaBackdrop: boolean;
   gfxPieceSheen: boolean;
   gfxTileRipple: boolean;
@@ -483,6 +485,8 @@ const DEFAULT_SETTINGS: SettingsState = {
   glowColorWhite: 2, // green
   fideRules: false,
   effectStyle: 0,
+  effectStyleWhite: 0,
+  effectStyleBlack: 0,
   gfxArenaBackdrop: true,
   gfxPieceSheen: true,
   gfxTileRipple: true,
@@ -521,7 +525,16 @@ function loadState(): SettingsState {
     }
     merged.glowColorBlack = clampInt(parsed.glowColorBlack, 0, GLOW_COLORS.length - 1, 0);
     merged.glowColorWhite = clampInt(parsed.glowColorWhite, 0, GLOW_COLORS.length - 1, 2);
-    merged.effectStyle = clampInt(parsed.effectStyle, 0, EFFECT_STYLE_COUNT - 1, 0);
+    const legacyEffect = clampInt(parsed.effectStyle, 0, EFFECT_STYLE_COUNT - 1, 0);
+    merged.effectStyleWhite =
+      parsed.effectStyleWhite !== undefined
+        ? clampInt(parsed.effectStyleWhite, 0, EFFECT_STYLE_COUNT - 1, legacyEffect)
+        : legacyEffect;
+    merged.effectStyleBlack =
+      parsed.effectStyleBlack !== undefined
+        ? clampInt(parsed.effectStyleBlack, 0, EFFECT_STYLE_COUNT - 1, legacyEffect)
+        : legacyEffect;
+    merged.effectStyle = merged.effectStyleWhite;
     merged.gfxQualityLevel = clampInt(parsed.gfxQualityLevel, 0, 2, 2);
     return merged;
   } catch {
@@ -564,12 +577,41 @@ export const Prefs = {
       next.pieceSkinBlack = clampInt(patch.pieceSkinBlack, 0, PIECE_SKIN_COUNT - 1, 0);
     }
     if (patch.effectStyle !== undefined) {
-      next.effectStyle = clampInt(patch.effectStyle, 0, EFFECT_STYLE_COUNT - 1, 0);
+      const fx = clampInt(patch.effectStyle, 0, EFFECT_STYLE_COUNT - 1, 0);
+      next.effectStyle = fx;
+      if (patch.effectStyleWhite === undefined) next.effectStyleWhite = fx;
+      if (patch.effectStyleBlack === undefined) next.effectStyleBlack = fx;
+    }
+    if (patch.effectStyleWhite !== undefined) {
+      next.effectStyleWhite = clampInt(patch.effectStyleWhite, 0, EFFECT_STYLE_COUNT - 1, 0);
+      next.effectStyle = next.effectStyleWhite;
+    }
+    if (patch.effectStyleBlack !== undefined) {
+      next.effectStyleBlack = clampInt(patch.effectStyleBlack, 0, EFFECT_STYLE_COUNT - 1, 0);
     }
     if (patch.gfxQualityLevel !== undefined) {
       next.gfxQualityLevel = clampInt(patch.gfxQualityLevel, 0, 2, 2);
     }
     state = next;
+    saveState();
+  },
+  setBothEffectStyles(styleId: number) {
+    const id = clampInt(styleId, 0, EFFECT_STYLE_COUNT - 1, 0);
+    state = {
+      ...state,
+      effectStyle: id,
+      effectStyleWhite: id,
+      effectStyleBlack: id,
+    };
+    saveState();
+  },
+  swapEffectStyles() {
+    state = {
+      ...state,
+      effectStyle: state.effectStyleBlack,
+      effectStyleWhite: state.effectStyleBlack,
+      effectStyleBlack: state.effectStyleWhite,
+    };
     saveState();
   },
   setBothPieceSkins(skinId: number) {
@@ -613,6 +655,9 @@ export const Prefs = {
   },
   pieceColor(white: boolean): number {
     return white ? state.pieceColorWhite : state.pieceColorBlack;
+  },
+  effectStyleOf(white: boolean): number {
+    return white ? state.effectStyleWhite : state.effectStyleBlack;
   },
 };
 

@@ -303,7 +303,9 @@ export function TacticalSidebar({
   onOpenEffectStyle,
 }: TacticalSidebarProps) {
   const accentCss = argbToCss(accent);
-  const activeEffect = effectStyleOf(settings.effectStyle);
+  const whiteEffect = effectStyleOf(settings.effectStyleWhite);
+  const blackEffect = effectStyleOf(settings.effectStyleBlack);
+  const sameEffect = whiteEffect.id === blackEffect.id;
   const topIsWhite = match.flipped;
   const botIsWhite = !botPlayerWhite;
 
@@ -506,17 +508,19 @@ export function TacticalSidebar({
             }}
             className="col-span-2 h-[38px] rounded-[9px] border flex items-center justify-between px-3 text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap hover:brightness-110"
             style={{
-              borderColor: activeEffect.primaryHex,
-              backgroundColor: argbToCss(withAlpha(activeEffect.accentArgb, 30)),
+              borderColor: whiteEffect.primaryHex,
+              backgroundColor: argbToCss(withAlpha(whiteEffect.accentArgb, 30)),
               color: '#FFFFFF',
             }}
           >
             <span className="flex items-center gap-1.5">
-              <Wand2 className="w-3.5 h-3.5 shrink-0" style={{ color: activeEffect.primaryHex }} />
+              <Wand2 className="w-3.5 h-3.5 shrink-0" style={{ color: whiteEffect.primaryHex }} />
               <span>ธีม • สกิน • เอฟเฟกต์</span>
             </span>
-            <span className="text-[11px] font-bold truncate max-w-[140px]" style={{ color: activeEffect.primaryHex }}>
-              {activeEffect.code} · {activeEffect.thName}
+            <span className="text-[11px] font-bold truncate max-w-[155px]" style={{ color: whiteEffect.primaryHex }}>
+              {sameEffect
+                ? `${whiteEffect.code} · ${whiteEffect.thName}`
+                : `ขาว: E${whiteEffect.id + 1} / ดำ: E${blackEffect.id + 1}`}
             </span>
           </button>
         )}
