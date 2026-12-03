@@ -512,7 +512,7 @@ export function TacticalSidebar({
           >
             <span className="flex items-center gap-1.5">
               <Wand2 className="w-3.5 h-3.5 shrink-0" style={{ color: activeEffect.primaryHex }} />
-              <span>รูปแบบเอฟเฟกต์</span>
+              <span>ธีม • สกิน • เอฟเฟกต์</span>
             </span>
             <span className="text-[11px] font-bold truncate max-w-[140px]" style={{ color: activeEffect.primaryHex }}>
               {activeEffect.code} · {activeEffect.thName}

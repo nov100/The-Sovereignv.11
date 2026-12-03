@@ -553,7 +553,7 @@ export default function App() {
                   className="h-[42px] rounded-[10px] border text-[12px] font-bold text-white px-2 transition-all hover:brightness-110 active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <Palette className="w-3.5 h-3.5 shrink-0" style={{ color: accentCss }} />
-                  <span>กระดาน & หมาก</span>
+                  <span>ธีม & เอฟเฟกต์</span>
                 </button>
 
                 {!botMode && (
