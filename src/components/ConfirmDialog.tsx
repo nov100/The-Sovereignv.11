@@ -10,6 +10,7 @@ export function ConfirmDialog({
   cancelLabel,
   onConfirm,
   onCancel,
+  singleButton = false,
 }: {
   accent: number;
   title: string;
@@ -18,6 +19,8 @@ export function ConfirmDialog({
   cancelLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Show only the confirm button (used for plain notices). */
+  singleButton?: boolean;
 }) {
   return (
     <div
@@ -41,8 +44,10 @@ export function ConfirmDialog({
         </h3>
         <p className="text-[14px] text-[#B9C4C7] mt-1.5 leading-relaxed">{message}</p>
         <div className="h-px my-4" style={{ backgroundColor: argbToCss(withAlpha(accent, 75)) }} />
-        <div className="grid grid-cols-2 gap-2.5">
-          <NeonButton label={cancelLabel} accent={accent} onClick={onCancel} className="!h-[44px] !text-[14px]" />
+        <div className={`grid gap-2.5 ${singleButton ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          {!singleButton && (
+            <NeonButton label={cancelLabel} accent={accent} onClick={onCancel} className="!h-[44px] !text-[14px]" />
+          )}
           <NeonButton label={confirmLabel} accent={accent} primary onClick={onConfirm} className="!h-[44px] !text-[14px]" />
         </div>
       </div>

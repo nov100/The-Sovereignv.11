@@ -1,4 +1,5 @@
 import { BotLevel, BotMove, BotPosition, Piece, PieceKind } from '../types/game';
+import { FIFTY_MOVE_PLIES, isDeadPosition, positionKey } from './rules';
 
 const INF = 1_000_000;
 const WIN = 100_000;
@@ -197,30 +198,7 @@ function onlyKings(pos: BotPosition): boolean {
 }
 
 function deadPosition(pos: BotPosition): boolean {
-  let knights = 0;
-  let bishops = 0;
-  let other = 0;
-  const parity = new Set<number>();
-  for (let r = 0; r <= 7; r++) {
-    for (let c = 0; c <= 7; c++) {
-      const p = pos.squares[r][c];
-      if (p === null) continue;
-      if (p.kind === 'K') {
-        // ok
-      } else if (p.kind === 'N') {
-        knights++;
-      } else if (p.kind === 'B') {
-        bishops++;
-        parity.add((r + c) % 2);
-      } else {
-        other++;
-      }
-    }
-  }
-  if (other > 0) return false;
-  if (knights === 0 && bishops <= 1) return true;
-  if (knights === 1 && bishops === 0) return true;
-  return knights === 0 && parity.size === 1;
+  return isDeadPosition(pos.squares);
 }
 
 function isSquareAttacked(pos: BotPosition, r: number, c: number, byWhite: boolean): boolean {
@@ -239,6 +217,9 @@ function apply(pos: BotPosition, move: BotMove): BotPosition {
   const next: (Piece | null)[][] = pos.squares.map((row) => row.slice());
   const piece = next[move.fromRow][move.fromCol];
   const target = next[move.toRow][move.toCol];
+  const isPawn = piece !== null && piece.kind === 'P';
+  const epCapture = isPawn && move.toCol !== move.fromCol && target === null;
+  const halfmove = isPawn || target !== null || epCapture ? 0 : (pos.halfmove ?? 0) + 1;
   next[move.fromRow][move.fromCol] = null;
   next[move.toRow][move.toCol] =
     piece !== null && piece.kind === 'P' && (move.toRow === 0 || move.toRow === 7)
@@ -253,6 +234,7 @@ function apply(pos: BotPosition, move: BotMove): BotPosition {
       castle: [false, false, false, false],
       epRow: -1,
       epCol: -1,
+      halfmove,
     };
   }
 
@@ -302,6 +284,7 @@ function apply(pos: BotPosition, move: BotMove): BotPosition {
     castle: rights,
     epRow: epR,
     epCol: epC,
+    halfmove,
   };
 }
 
@@ -355,12 +338,26 @@ function genMoves(pos: BotPosition): BotMove[] {
 
 function evaluate(pos: BotPosition, botWhite: boolean): number {
   let score = 0;
+  let botMaterial = 0;
+  let enemyMaterial = 0;
+  let nonPawnMaterial = 0;
+  let botKing: [number, number] | null = null;
+  let enemyKing: [number, number] | null = null;
   for (let r = 0; r <= 7; r++) {
     for (let c = 0; c <= 7; c++) {
       const p = pos.squares[r][c];
       if (p === null) continue;
-      const sign = p.white === botWhite ? 1 : -1;
+      const mine = p.white === botWhite;
+      const sign = mine ? 1 : -1;
       const material = PIECE_VALUES[p.kind] ?? 0;
+      if (p.kind === 'K') {
+        if (mine) botKing = [r, c];
+        else enemyKing = [r, c];
+        continue; // king placement is scored below (depends on the game phase)
+      }
+      if (mine) botMaterial += material;
+      else enemyMaterial += material;
+      if (p.kind !== 'P') nonPawnMaterial += material;
       const center = 3.5 - Math.abs(r - 3.5) + (3.5 - Math.abs(c - 3.5));
       let positional = 0;
       switch (p.kind) {
@@ -381,17 +378,34 @@ function evaluate(pos: BotPosition, botWhite: boolean): number {
         case 'R':
           positional = Math.trunc(center * 2);
           break;
-        case 'K':
-          positional = -Math.trunc(center * 3);
-          break;
       }
       score += sign * (material + positional);
     }
   }
+
+  const centerOf = (k: [number, number]) => 3.5 - Math.abs(k[0] - 3.5) + (3.5 - Math.abs(k[1] - 3.5));
+  // FIDE endgames: kings should come to the centre, and the stronger side must drive the weaker king to the edge.
+  const endgame = pos.fide && nonPawnMaterial <= 1500;
+  if (botKing !== null) {
+    const cb = centerOf(botKing);
+    score += endgame ? Math.trunc(cb * 8) : -Math.trunc(cb * 3);
+  }
+  if (enemyKing !== null) {
+    const ce = centerOf(enemyKing);
+    score -= endgame ? Math.trunc(ce * 8) : -Math.trunc(ce * 3);
+  }
+  if (endgame && botKing !== null && enemyKing !== null) {
+    const lead = botMaterial - enemyMaterial;
+    const dist = Math.abs(botKing[0] - enemyKing[0]) + Math.abs(botKing[1] - enemyKing[1]);
+    if (lead >= 300) {
+      score += Math.trunc((6 - centerOf(enemyKing)) * 14) + (14 - dist) * 7;
+    } else if (lead <= -300) {
+      score -= Math.trunc((6 - centerOf(botKing)) * 14) + (14 - dist) * 7;
+    }
+  }
+
   if (!pos.fide) {
-    const king = findKing(pos, botWhite);
-    if (king !== null && isSquareAttacked(pos, king[0], king[1], !botWhite)) score -= 1400;
-    const enemyKing = findKing(pos, !botWhite);
+    if (botKing !== null && isSquareAttacked(pos, botKing[0], botKing[1], !botWhite)) score -= 1400;
     if (enemyKing !== null && isSquareAttacked(pos, enemyKing[0], enemyKing[1], botWhite)) score += 1400;
   }
   return score;
@@ -412,16 +426,19 @@ function ordered(pos: BotPosition, candidates: BotMove[]): BotMove[] {
   return [...candidates].sort((a, b) => movePriority(pos, b) - movePriority(pos, a));
 }
 
-function search(
-  pos: BotPosition,
-  depth: number,
-  alphaIn: number,
-  betaIn: number,
-  botWhite: boolean,
-  deadlineMs: number,
-  ply: number
-): number {
-  stopped(deadlineMs);
+interface SearchCtx {
+  /** How many times each position has occurred in the game + current search path. */
+  counts: Map<string, number>;
+  deadline: number;
+  botWhite: boolean;
+}
+
+function keyOf(pos: BotPosition): string {
+  return positionKey(pos.squares, pos.whiteToMove, pos.fide, pos.castle, pos.epRow, pos.epCol);
+}
+
+/** Returns a score if the position is already decided, otherwise null. */
+function terminalScore(pos: BotPosition, botWhite: boolean, ply: number): number | null {
   if (pos.fide) {
     if (deadPosition(pos)) return 0;
   } else {
@@ -431,62 +448,165 @@ function search(
     if (!enemyKing) return WIN - ply;
     if (onlyKings(pos)) return 0;
   }
-  if (depth <= 0) return evaluate(pos, botWhite);
+  if ((pos.halfmove ?? 0) >= FIFTY_MOVE_PLIES) return 0;
+  return null;
+}
 
-  const candidates = ordered(pos, genMoves(pos));
-  if (candidates.length === 0) {
-    if (!pos.fide) return 0;
-    const k = findKing(pos, pos.whiteToMove);
-    const checked = k !== null && attacked(pos.squares, k[0], k[1], !pos.whiteToMove);
-    if (!checked) return 0;
-    return pos.whiteToMove === botWhite ? -WIN + ply : WIN - ply;
-  }
+function noMovesScore(pos: BotPosition, botWhite: boolean, ply: number): number {
+  if (!pos.fide) return 0;
+  const k = findKing(pos, pos.whiteToMove);
+  const checked = k !== null && attacked(pos.squares, k[0], k[1], !pos.whiteToMove);
+  if (!checked) return 0;
+  return pos.whiteToMove === botWhite ? -WIN + ply : WIN - ply;
+}
 
-  const maximizing = pos.whiteToMove === botWhite;
+function isCapture(pos: BotPosition, move: BotMove): boolean {
+  if (pos.squares[move.toRow][move.toCol] !== null) return true;
+  const mover = pos.squares[move.fromRow][move.fromCol];
+  return mover !== null && mover.kind === 'P' && move.toCol !== move.fromCol;
+}
+
+const MAX_Q_DEPTH = 4;
+
+/** Quiescence search: keep resolving captures so the bot does not stop in the middle of an exchange. */
+function quiesce(
+  pos: BotPosition,
+  alphaIn: number,
+  betaIn: number,
+  ctx: SearchCtx,
+  ply: number,
+  qDepth: number
+): number {
+  stopped(ctx.deadline);
+  const term = terminalScore(pos, ctx.botWhite, ply);
+  if (term !== null) return term;
+
+  const standPat = evaluate(pos, ctx.botWhite);
+  if (qDepth <= 0) return standPat;
+
+  const maximizing = pos.whiteToMove === ctx.botWhite;
   let alpha = alphaIn;
   let beta = betaIn;
+  let best = standPat;
   if (maximizing) {
-    let best = -INF;
-    for (const move of candidates) {
-      const value = search(apply(pos, move), depth - 1, alpha, beta, botWhite, deadlineMs, ply + 1);
+    if (best >= beta) return best;
+    if (best > alpha) alpha = best;
+  } else {
+    if (best <= alpha) return best;
+    if (best < beta) beta = best;
+  }
+
+  const all = genMoves(pos);
+  if (all.length === 0) return noMovesScore(pos, ctx.botWhite, ply);
+  const caps = ordered(
+    pos,
+    all.filter((m) => isCapture(pos, m))
+  );
+  for (const move of caps) {
+    const value = quiesce(apply(pos, move), alpha, beta, ctx, ply + 1, qDepth - 1);
+    if (maximizing) {
       if (value > best) best = value;
       if (best > alpha) alpha = best;
-      if (beta <= alpha) break;
+    } else {
+      if (value < best) best = value;
+      if (best < beta) beta = best;
     }
-    return best;
-  } else {
+    if (beta <= alpha) break;
+  }
+  return best;
+}
+
+function search(
+  pos: BotPosition,
+  depth: number,
+  alphaIn: number,
+  betaIn: number,
+  ctx: SearchCtx,
+  ply: number
+): number {
+  stopped(ctx.deadline);
+  const term = terminalScore(pos, ctx.botWhite, ply);
+  if (term !== null) return term;
+
+  // Repetition: a position that already occurred (in the game or on this search path) counts as a draw.
+  const key = keyOf(pos);
+  const seen = ctx.counts.get(key) ?? 0;
+  if (seen >= 1) return 0;
+
+  if (depth <= 0) return quiesce(pos, alphaIn, betaIn, ctx, ply, MAX_Q_DEPTH);
+
+  const candidates = ordered(pos, genMoves(pos));
+  if (candidates.length === 0) return noMovesScore(pos, ctx.botWhite, ply);
+
+  ctx.counts.set(key, seen + 1);
+  try {
+    const maximizing = pos.whiteToMove === ctx.botWhite;
+    let alpha = alphaIn;
+    let beta = betaIn;
+    if (maximizing) {
+      let best = -INF;
+      for (const move of candidates) {
+        const value = search(apply(pos, move), depth - 1, alpha, beta, ctx, ply + 1);
+        if (value > best) best = value;
+        if (best > alpha) alpha = best;
+        if (beta <= alpha) break;
+      }
+      return best;
+    }
     let best = INF;
     for (const move of candidates) {
-      const value = search(apply(pos, move), depth - 1, alpha, beta, botWhite, deadlineMs, ply + 1);
+      const value = search(apply(pos, move), depth - 1, alpha, beta, ctx, ply + 1);
       if (value < best) best = value;
       if (best < beta) beta = best;
       if (beta <= alpha) break;
     }
     return best;
+  } finally {
+    if (seen === 0) ctx.counts.delete(key);
+    else ctx.counts.set(key, seen);
   }
 }
 
-function rootSearch(pos: BotPosition, depth: number, botWhite: boolean, deadlineMs: number): BotMove {
-  const candidates = ordered(pos, genMoves(pos));
+function sameMove(a: BotMove, b: BotMove): boolean {
+  return a.fromRow === b.fromRow && a.fromCol === b.fromCol && a.toRow === b.toRow && a.toCol === b.toCol;
+}
+
+/** Searches every root move to a fixed depth. Throws SearchStopped if time runs out mid-way. */
+function rootSearch(pos: BotPosition, depth: number, ctx: SearchCtx, rootMoves: BotMove[]): { move: BotMove; score: number } {
   let alpha = -INF;
   const beta = INF;
   let bestScore = -INF;
-  let bestMove = candidates[0];
-  for (const move of candidates) {
-    stopped(deadlineMs);
-    const next = apply(pos, move);
-    const score = search(next, depth - 1, alpha, beta, botWhite, deadlineMs, 1);
+  let bestMove = rootMoves[0];
+  for (const move of rootMoves) {
+    stopped(ctx.deadline);
+    const score = search(apply(pos, move), depth - 1, alpha, beta, ctx, 1);
     if (score > bestScore) {
       bestScore = score;
       bestMove = move;
     }
     if (bestScore > alpha) alpha = bestScore;
   }
-  return bestMove;
+  return { move: bestMove, score: bestScore };
 }
 
+const LEVEL_BUDGET_MS: Record<BotLevel, number> = {
+  [BotLevel.EASY]: 0,
+  [BotLevel.MEDIUM]: 450,
+  [BotLevel.HARD]: 1600,
+};
+const LEVEL_MAX_DEPTH: Record<BotLevel, number> = {
+  [BotLevel.EASY]: 0,
+  [BotLevel.MEDIUM]: 3,
+  [BotLevel.HARD]: 8,
+};
+
 export const BotEngine = {
-  chooseMove(start: BotPosition, level: BotLevel, botWhite: boolean, maxSearchMs = 900): BotMove | null {
+  /**
+   * Picks a move. MEDIUM/HARD use iterative deepening: if time runs out in the middle of a depth,
+   * the best move of the last COMPLETED depth is used (never a half-searched result).
+   * `maxSearchMs` optionally overrides the per-level time budget.
+   */
+  chooseMove(start: BotPosition, level: BotLevel, botWhite: boolean, maxSearchMs?: number): BotMove | null {
     if (start.whiteToMove !== botWhite) return null;
     const rootMoves = genMoves(start);
     if (rootMoves.length === 0) return null;
@@ -497,17 +617,38 @@ export const BotEngine = {
       return candidates[Math.floor(Math.random() * candidates.length)];
     }
 
-    const fallback = ordered(start, rootMoves)[0];
-    const deadlineMs = performance.now() + Math.max(50, maxSearchMs);
-    let best = fallback;
-    const depths = level === BotLevel.MEDIUM ? [2] : [3, 4];
-    for (const depth of depths) {
+    const budget = Math.max(50, maxSearchMs ?? LEVEL_BUDGET_MS[level]);
+    const counts = new Map<string, number>();
+    for (const k of start.repKeys ?? []) counts.set(k, (counts.get(k) ?? 0) + 1);
+    // The root position itself must not count as a "repetition" of itself.
+    counts.delete(keyOf(start));
+    const rootSeen = (start.repKeys ?? []).filter((k) => k === keyOf(start)).length;
+    if (rootSeen > 1) counts.set(keyOf(start), rootSeen - 1);
+
+    let ordering = ordered(start, rootMoves);
+    let best = ordering[0];
+    const t0 = performance.now();
+    const maxDepth = LEVEL_MAX_DEPTH[level];
+
+    for (let depth = 1; depth <= maxDepth; depth++) {
+      // Depth 1 always finishes (it is nearly instant); deeper iterations stop at the deadline.
+      const ctx: SearchCtx = {
+        counts: new Map(counts),
+        deadline: depth === 1 ? Number.POSITIVE_INFINITY : t0 + budget,
+        botWhite,
+      };
       try {
-        best = rootSearch(start, depth, botWhite, deadlineMs);
+        const res = rootSearch(start, depth, ctx, ordering);
+        best = res.move;
+        // Search the previous best move first next iteration.
+        ordering = [best, ...ordering.filter((m) => !sameMove(m, best))];
+        if (Math.abs(res.score) >= WIN - 100) break; // forced win/loss found
       } catch (e) {
         if (e instanceof SearchStopped) break;
         throw e;
       }
+      // Not enough time left for another, deeper iteration.
+      if (performance.now() - t0 > budget * 0.55) break;
     }
     return best;
   },

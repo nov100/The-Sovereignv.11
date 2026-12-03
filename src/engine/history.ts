@@ -10,6 +10,25 @@ export function resultOfRecord(rec: GameRecord): GameResult {
   return new GameResult(rec.kind, s);
 }
 
+const END_KINDS = new Set<string>(Object.values(EndKind));
+
+/** Drops records from corrupted storage so the report screens can never crash on bad data. */
+function isValidRecord(r: unknown): r is GameRecord {
+  if (typeof r !== 'object' || r === null) return false;
+  const o = r as GameRecord;
+  return (
+    typeof o.endedAt === 'number' &&
+    typeof o.durationMs === 'number' &&
+    typeof o.local === 'boolean' &&
+    typeof o.fide === 'boolean' &&
+    typeof o.kind === 'string' &&
+    END_KINDS.has(o.kind) &&
+    typeof o.side === 'number' &&
+    typeof o.p1White === 'boolean' &&
+    Array.isArray(o.moves)
+  );
+}
+
 export const GameHistory = {
   getP1WhiteNext(): boolean {
     try {
@@ -30,8 +49,8 @@ export const GameHistory = {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return [];
-      const arr = JSON.parse(raw) as GameRecord[];
-      return Array.isArray(arr) ? arr : [];
+      const arr: unknown = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.filter(isValidRecord) : [];
     } catch {
       return [];
     }
@@ -226,5 +245,17 @@ export function reasonOf(res: GameResult): [string, string] {
         'ทั้งสองฝ่ายตกลงเสมอ',
         'อ้างอิงกติกาหมากรุกสากล FIDE ข้อ 5.2.3: ผู้เล่นทั้งสองฝ่ายตกลงเสมอระหว่างเกม เกมจบทันที',
       ];
+    case EndKind.REPETITION:
+      return [
+        'ตำแหน่งเดิมเกิดขึ้นครบ 3 ครั้ง',
+        'อ้างอิงกติกา FIDE ข้อ 9.2 (Threefold repetition): ตำแหน่งเดียวกัน (หมาก ฝ่ายที่ถึงตา สิทธิ์เข้าป้อม และ En passant เหมือนเดิม) เกิดซ้ำครบ 3 ครั้ง เกมจึงเสมอ',
+      ];
+    case EndKind.FIFTY_MOVE:
+      return [
+        '50 ตาติดต่อกันโดยไม่มีการกินหรือขยับเบี้ย',
+        'อ้างอิงกติกา FIDE ข้อ 9.3 (50-move rule): ผ่านไป 50 ตาของแต่ละฝ่ายโดยไม่มีการกินหมากหรือเดินเบี้ย เกมจึงเสมอ',
+      ];
+    default:
+      return ['เกมจบ', 'ไม่มีข้อมูลเหตุผลของผลลัพธ์นี้'];
   }
 }

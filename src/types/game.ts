@@ -13,6 +13,8 @@ export enum EndKind {
   AGREED = 'AGREED',
   CHECKMATE = 'CHECKMATE',
   DEAD_POSITION = 'DEAD_POSITION',
+  REPETITION = 'REPETITION',
+  FIFTY_MOVE = 'FIFTY_MOVE',
 }
 
 export class GameResult {
@@ -26,7 +28,9 @@ export class GameResult {
       this.kind === EndKind.NO_MOVES ||
       this.kind === EndKind.INSUFFICIENT ||
       this.kind === EndKind.AGREED ||
-      this.kind === EndKind.DEAD_POSITION
+      this.kind === EndKind.DEAD_POSITION ||
+      this.kind === EndKind.REPETITION ||
+      this.kind === EndKind.FIFTY_MOVE
     );
   }
 
@@ -62,6 +66,10 @@ export interface BotPosition {
   castle: [boolean, boolean, boolean, boolean];
   epRow: number;
   epCol: number;
+  /** Plies since the last capture or pawn move (50-move rule). */
+  halfmove?: number;
+  /** Position keys of the game so far (including the current position) for repetition awareness. */
+  repKeys?: string[];
 }
 
 export interface MoveRec {
@@ -106,4 +114,50 @@ export interface BoardMatchState {
   history: MoveNotationEntry[];
   canUndo: boolean;
   gameOver: boolean;
+  halfmove: number;
 }
+
+/** Everything needed to resume an unfinished game after the app is closed. */
+export interface SavedGame {
+  v: 1;
+  savedAt: number;
+  botMode: boolean;
+  playerWhite: boolean;
+  botLevel: BotLevel;
+  fide: boolean;
+  flipped: boolean;
+  elapsedMs: number;
+  board: (Piece | null)[][];
+  turnWhite: boolean;
+  castleRights: [boolean, boolean, boolean, boolean];
+  epTarget: [number, number] | null;
+  lastFrom: [number, number] | null;
+  lastTo: [number, number] | null;
+  plies: number;
+  halfmove: number;
+  posHistory: string[];
+  moveLog: MoveRec[];
+  notationLog: MoveNotationEntry[];
+  capturedByWhite: PieceKind[];
+  capturedByBlack: PieceKind[];
+  undo: SavedUndo[];
+}
+
+export interface SavedUndo {
+  board: (Piece | null)[][];
+  turnWhite: boolean;
+  castleRights: [boolean, boolean, boolean, boolean];
+  epTarget: [number, number] | null;
+  lastFrom: [number, number] | null;
+  lastTo: [number, number] | null;
+  plies: number;
+  halfmove: number;
+  posLen: number;
+  moveLog: MoveRec[];
+  notationLog: MoveNotationEntry[];
+  capturedByWhite: PieceKind[];
+  capturedByBlack: PieceKind[];
+}
+
+/** What the board hands to the app on every completed move (the app adds level / elapsed time). */
+export type SavedGamePart = Omit<SavedGame, 'v' | 'savedAt' | 'botLevel' | 'elapsedMs'>;

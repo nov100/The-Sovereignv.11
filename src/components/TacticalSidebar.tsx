@@ -365,6 +365,7 @@ export function TacticalSidebar({
           </span>
           <span className="text-[11px] font-mono-num text-[#8E999B]">
             {match.plies} ตา
+            {match.halfmove >= 20 ? ` • 50 ตา: ${Math.floor(match.halfmove / 2)}/50` : ''}
           </span>
         </div>
         <MoveLogTable history={match.history} accent={accent} />

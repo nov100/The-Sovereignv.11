@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { Bot, History, Info, Settings, Users, Volume2, VolumeX } from 'lucide-react';
+import { Bot, History, Info, Play, Settings, Users, Volume2, VolumeX } from 'lucide-react';
 import { APP_VERSION, Prefs, SettingsState, argbToCss } from '../engine/prefs';
 import { lerpColor, withAlpha } from '../engine/fx';
 import { Sfx, SfxId } from '../engine/sfx';
@@ -9,6 +9,9 @@ interface MainMenuProps {
   accent: number;
   settings: SettingsState;
   historyCount: number;
+  /** Short description of an unfinished game (null = none). */
+  resumeLabel?: string | null;
+  onResume?: () => void;
   onLocal: () => void;
   onBot: () => void;
   onSettings: () => void;
@@ -67,6 +70,8 @@ export function MainMenu({
   accent,
   settings,
   historyCount,
+  resumeLabel,
+  onResume,
   onLocal,
   onBot,
   onSettings,
@@ -127,11 +132,20 @@ export function MainMenu({
           }}
         >
           <div className="flex flex-col gap-2.5">
+            {resumeLabel && onResume && (
+              <NeonButton
+                label={resumeLabel}
+                icon={<Play className="w-[18px] h-[18px]" />}
+                accent={accent}
+                primary
+                onClick={onResume}
+              />
+            )}
             <NeonButton
               label="เล่น 2 คนในเครื่องเดียว"
               icon={<Users className="w-[18px] h-[18px]" />}
               accent={accent}
-              primary
+              primary={!resumeLabel}
               onClick={onLocal}
             />
             <NeonButton

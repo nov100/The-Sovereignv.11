@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   Flag,
+  Handshake,
   History,
   Layers,
   Palette,
@@ -29,6 +30,7 @@ import { PieceBitmaps } from './engine/art';
 import { BotEngine } from './engine/bot';
 import { withAlpha } from './engine/fx';
 import { GameHistory } from './engine/history';
+import { SavedGameStore } from './engine/saveGame';
 import { BOARD_THEMES, Prefs, SettingsState, accentOf, argbToCss } from './engine/prefs';
 import { Sfx, SfxId } from './engine/sfx';
 import {
@@ -39,6 +41,8 @@ import {
   BotPosition,
   GameRecord,
   GameResult,
+  SavedGame,
+  SavedGamePart,
   ScreenName,
 } from './types/game';
 
@@ -54,6 +58,7 @@ const INITIAL_MATCH_STATE: BoardMatchState = {
   history: [],
   canUndo: false,
   gameOver: false,
+  halfmove: 0,
 };
 
 function formatElapsed(ms: number): string {
@@ -89,6 +94,14 @@ export default function App() {
   const [botPlayerWhite, setBotPlayerWhite] = useState(true);
   const [botLevel, setBotLevel] = useState<BotLevel>(BotLevel.MEDIUM);
   const [botThinking, setBotThinking] = useState(false);
+  const [activeFide, setActiveFide] = useState<boolean>(() => Prefs.get().fideRules);
+
+  // Unfinished game that can be resumed from the menu / the game being resumed right now
+  const [savedGame, setSavedGame] = useState<SavedGame | null>(() => SavedGameStore.load());
+  const [resumeGame, setResumeGame] = useState<SavedGame | null>(null);
+  const [drawNotice, setDrawNotice] = useState<string | null>(null);
+  // Starting a new game would overwrite the unfinished one -> ask first
+  const [pendingStart, setPendingStart] = useState<(() => void) | null>(null);
 
   // In-game HUD & modals
   const [statusText, setStatusText] = useState('♙  ฝ่ายขาวถึงตาเดิน');
@@ -98,7 +111,7 @@ export default function App() {
   const [gameOverResult, setGameOverResult] = useState<GameResult | null>(null);
   const [lastRecord, setLastRecord] = useState<GameRecord | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
-  const [confirmMode, setConfirmMode] = useState<'LEAVE' | 'RESIGN' | null>(null);
+  const [confirmMode, setConfirmMode] = useState<'LEAVE' | 'RESIGN' | 'DRAW_LOCAL' | 'DRAW_BOT' | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
 
   const boardRef = useRef<ChessBoardHandle | null>(null);
@@ -194,12 +207,14 @@ export default function App() {
     setReportOpen(false);
     setConfirmMode(null);
     setMobileLogOpen(false);
+    setDrawNotice(null);
+    setSavedGame(SavedGameStore.load());
     refreshHistory();
     setScreen('MENU');
   }, [cancelBotWork, refreshHistory]);
 
   const startGame = useCallback(
-    (isBot: boolean, playerWhite: boolean, level: BotLevel) => {
+    (isBot: boolean, playerWhite: boolean, level: BotLevel, resume: SavedGame | null = null) => {
       cancelBotWork();
       setBotMode(isBot);
       setBotPlayerWhite(playerWhite);
@@ -214,8 +229,18 @@ export default function App() {
       setReportOpen(false);
       setConfirmMode(null);
       setMobileLogOpen(false);
+      setDrawNotice(null);
       setMatchState(INITIAL_MATCH_STATE);
       resetElapsed();
+      setResumeGame(resume);
+      setActiveFide(resume ? resume.fide : Prefs.get().fideRules);
+      if (resume) {
+        elapsedRef.current = resume.elapsedMs;
+        setElapsedMs(resume.elapsedMs);
+      } else {
+        SavedGameStore.clear();
+        setSavedGame(null);
+      }
       setGameKey((k) => k + 1);
       setScreen('GAME');
     },
@@ -253,6 +278,51 @@ export default function App() {
     },
     [botMode, botPlayerWhite, cancelBotWork, refreshHistory]
   );
+
+  const handlePersist = useCallback(
+    (part: SavedGamePart | null) => {
+      if (part === null) {
+        SavedGameStore.clear();
+        return;
+      }
+      SavedGameStore.save({
+        v: 1,
+        savedAt: Date.now(),
+        botLevel,
+        elapsedMs: elapsedRef.current,
+        ...part,
+      });
+    },
+    [botLevel]
+  );
+
+  const offerDraw = useCallback(() => {
+    const b = boardRef.current;
+    if (!b || b.isGameOver()) return;
+    Sfx.play(SfxId.CLICK);
+    if (botMode) {
+      if (botThinking || b.turnIsWhite() !== botPlayerWhite) return;
+      setConfirmMode('DRAW_BOT');
+    } else {
+      setConfirmMode('DRAW_LOCAL');
+    }
+  }, [botMode, botPlayerWhite, botThinking]);
+
+  /** The bot accepts a draw only when it is not clearly better (material, pawn = 1) and the game is not brand new. */
+  const botAnswersDraw = useCallback(() => {
+    setConfirmMode(null);
+    const botIsWhite = !botPlayerWhite;
+    const botAdv = botIsWhite ? matchState.materialDiff : -matchState.materialDiff;
+    const limit = botLevel === BotLevel.HARD ? 0 : botLevel === BotLevel.MEDIUM ? 1 : 3;
+    if (matchState.plies < 20) {
+      setDrawNotice('บอทปฏิเสธ: เกมเพิ่งเริ่ม ยังเร็วเกินไปที่จะเสมอ');
+    } else if (botAdv > limit) {
+      setDrawNotice('บอทปฏิเสธข้อเสนอเสมอ เพราะเห็นว่าตัวเองได้เปรียบอยู่');
+    } else {
+      cancelBotWork();
+      boardRef.current?.agreeDraw();
+    }
+  }, [botPlayerWhite, botLevel, matchState.materialDiff, matchState.plies, cancelBotWork]);
 
   const beginBotTurn = useCallback(() => {
     const b = boardRef.current;
@@ -294,12 +364,12 @@ export default function App() {
         w.terminate();
         if (workerRef.current === w) workerRef.current = null;
         if (token !== botGenRef.current) return;
-        const fallback = BotEngine.chooseMove(snapshot, botLevel, !botPlayerWhite, 900);
+        const fallback = BotEngine.chooseMove(snapshot, botLevel, !botPlayerWhite);
         finishBotMove(fallback);
       };
       w.postMessage({ id: token, position: snapshot, level: botLevel, botWhite: !botPlayerWhite });
     } catch {
-      const choice = BotEngine.chooseMove(snapshot, botLevel, !botPlayerWhite, 900);
+      const choice = BotEngine.chooseMove(snapshot, botLevel, !botPlayerWhite);
       finishBotMove(choice);
     }
   }, [botMode, botPlayerWhite, botLevel]);
@@ -331,7 +401,24 @@ export default function App() {
           accent={accent}
           settings={settings}
           historyCount={historyRecords.length}
-          onLocal={() => startGame(false, true, BotLevel.MEDIUM)}
+          resumeLabel={
+            savedGame
+              ? `เล่นต่อเกมที่ค้างไว้ (${savedGame.botMode ? 'กับบอท' : '2 คน'} • ${savedGame.plies} ตา)`
+              : null
+          }
+          onResume={() => {
+            const g = SavedGameStore.load();
+            if (!g) {
+              setSavedGame(null);
+              return;
+            }
+            startGame(g.botMode, g.playerWhite, g.botLevel, g);
+          }}
+          onLocal={() => {
+            const go = () => startGame(false, true, BotLevel.MEDIUM);
+            if (savedGame) setPendingStart(() => go);
+            else go();
+          }}
           onBot={() => setSetupOpen(true)}
           onSettings={() => setScreen('SETTINGS')}
           onAbout={() => setScreen('ABOUT')}
@@ -352,7 +439,9 @@ export default function App() {
             setSetupSide(sd);
             const lvl = lv === 0 ? BotLevel.EASY : lv === 2 ? BotLevel.HARD : BotLevel.MEDIUM;
             const pWhite = sd === 1 ? false : sd === 2 ? Math.random() < 0.5 : true;
-            startGame(true, pWhite, lvl);
+            const go = () => startGame(true, pWhite, lvl);
+            if (savedGame) setPendingStart(() => go);
+            else go();
           }}
           onCancel={() => setSetupOpen(false)}
         />
@@ -381,6 +470,22 @@ export default function App() {
             setMenuReportRecord(swapped);
             refreshHistory();
           }}
+        />
+      )}
+
+      {screen === 'MENU' && pendingStart && (
+        <ConfirmDialog
+          accent={accent}
+          title="มีเกมที่ค้างไว้"
+          message="ถ้าเริ่มเกมใหม่ เกมที่ค้างไว้จะถูกลบ"
+          confirmLabel="เริ่มเกมใหม่"
+          cancelLabel="ยกเลิก"
+          onConfirm={() => {
+            const go = pendingStart;
+            setPendingStart(null);
+            go();
+          }}
+          onCancel={() => setPendingStart(null)}
         />
       )}
 
@@ -493,7 +598,9 @@ export default function App() {
                 initialClassicTheme={boardThemeInGame === 1}
                 initialBoardTheme={boardThemeInGame}
                 initialPerspective={settings.perspective}
-                initialFideRules={settings.fideRules}
+                initialFideRules={activeFide}
+                resumeFrom={resumeGame}
+                onPersist={handlePersist}
                 moveLimitMs={settings.timerOn ? settings.moveSeconds * 1000 : 0}
                 showHints={settings.hints}
                 showGuide={settings.guide}
@@ -537,7 +644,7 @@ export default function App() {
 
             {/* Control Action Dock */}
             <div className="w-full max-w-[780px] mx-auto px-2 pt-1 flex flex-col gap-1.5">
-              <div className={`grid gap-1.5 ${botMode ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-3 sm:grid-cols-6'}`}>
+              <div className={`grid gap-1.5 ${botMode ? 'grid-cols-2 sm:grid-cols-6' : 'grid-cols-3 sm:grid-cols-7'}`}>
                 <button
                   type="button"
                   onClick={() => {
@@ -633,6 +740,19 @@ export default function App() {
 
                 <button
                   type="button"
+                  onClick={offerDraw}
+                  style={{
+                    background: 'linear-gradient(180deg, #20292B 0%, #0A0E0F 100%)',
+                    borderColor: accentCss,
+                  }}
+                  className="hidden sm:flex h-[42px] rounded-[10px] border text-[12px] font-bold text-white px-2 transition-all hover:brightness-110 active:scale-95 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap"
+                >
+                  <Handshake className="w-3.5 h-3.5 shrink-0" style={{ color: accentCss }} />
+                  <span>เสนอเสมอ</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => {
                     if (boardRef.current?.isGameOver()) return;
                     Sfx.play(SfxId.CLICK);
@@ -650,7 +770,7 @@ export default function App() {
               </div>
 
               {/* Mobile-only 2nd row for Undo / New Game / Resign */}
-              <div className="grid grid-cols-3 gap-1.5 sm:hidden">
+              <div className="grid grid-cols-4 gap-1.5 sm:hidden">
                 <button
                   type="button"
                   disabled={!matchState.canUndo}
@@ -693,6 +813,19 @@ export default function App() {
 
                 <button
                   type="button"
+                  onClick={offerDraw}
+                  style={{
+                    background: 'linear-gradient(180deg, #20292B 0%, #0A0E0F 100%)',
+                    borderColor: accentCss,
+                  }}
+                  className="h-[42px] rounded-[10px] border text-[12px] font-bold text-white px-1 transition-transform active:scale-95 cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
+                >
+                  <Handshake className="w-3.5 h-3.5 shrink-0" style={{ color: accentCss }} />
+                  <span>เสมอ</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => {
                     if (boardRef.current?.isGameOver()) return;
                     Sfx.play(SfxId.CLICK);
@@ -719,7 +852,7 @@ export default function App() {
             botPlayerWhite={botPlayerWhite}
             botLevel={botLevel}
             botThinking={botThinking}
-            fideRules={settings.fideRules}
+            fideRules={activeFide}
             settings={settings}
             elapsedMs={elapsedMs}
             mobileOpen={mobileLogOpen}
@@ -748,7 +881,11 @@ export default function App() {
         <ConfirmDialog
           accent={accent}
           title="กลับสู่เมนูหลัก?"
-          message="เกมที่กำลังเล่นอยู่จะไม่ถูกบันทึก"
+          message={
+            matchState.plies > 0 && !matchState.gameOver
+              ? 'เกมจะถูกบันทึกไว้ และเล่นต่อได้จากเมนูหลัก'
+              : 'กลับไปที่เมนูหลัก'
+          }
           confirmLabel="กลับเมนู"
           cancelLabel="เล่นต่อ"
           onConfirm={goMenu}
@@ -770,6 +907,46 @@ export default function App() {
             boardRef.current?.resign(side);
           }}
           onCancel={() => setConfirmMode(null)}
+        />
+      )}
+
+      {screen === 'GAME' && confirmMode === 'DRAW_LOCAL' && (
+        <ConfirmDialog
+          accent={accent}
+          title="เสนอเสมอ"
+          message={`${boardRef.current?.turnIsWhite() ?? true ? 'ฝ่ายขาว' : 'ฝ่ายดำ'} เสนอเสมอ — อีกฝ่ายตกลงไหม?`}
+          confirmLabel="ตกลงเสมอ"
+          cancelLabel="ไม่ตกลง"
+          onConfirm={() => {
+            setConfirmMode(null);
+            boardRef.current?.agreeDraw();
+          }}
+          onCancel={() => setConfirmMode(null)}
+        />
+      )}
+
+      {screen === 'GAME' && confirmMode === 'DRAW_BOT' && (
+        <ConfirmDialog
+          accent={accent}
+          title="เสนอเสมอให้บอท?"
+          message="บอทจะตอบรับถ้าไม่ได้เปรียบอยู่ และเกมเดินมาสักพักแล้ว"
+          confirmLabel="เสนอเสมอ"
+          cancelLabel="ยกเลิก"
+          onConfirm={botAnswersDraw}
+          onCancel={() => setConfirmMode(null)}
+        />
+      )}
+
+      {screen === 'GAME' && drawNotice && (
+        <ConfirmDialog
+          accent={accent}
+          title="ผลการเสนอเสมอ"
+          message={drawNotice}
+          confirmLabel="เล่นต่อ"
+          cancelLabel=""
+          singleButton
+          onConfirm={() => setDrawNotice(null)}
+          onCancel={() => setDrawNotice(null)}
         />
       )}
 

@@ -11,6 +11,7 @@ import {
 import { EffectManager, EffectStyleId } from '../engine/effectStyles';
 import { Ease, PIF, ParticleSystem, Pt, Ring, lerp, lerpColor, lerpPt, withAlpha } from '../engine/fx';
 import { argbToCss, boardThemeOf, glowColor, pieceAccent } from '../engine/prefs';
+import { FIFTY_MOVE_PLIES, isDeadPosition, positionKey } from '../engine/rules';
 import { Sfx, SfxId } from '../engine/sfx';
 import {
   BoardMatchState,
@@ -22,6 +23,8 @@ import {
   MoveRec,
   Piece,
   PieceKind,
+  SavedGame,
+  SavedGamePart,
 } from '../types/game';
 
 const PIECE_VALUES: Record<PieceKind, number> = {
@@ -135,6 +138,8 @@ interface UndoSnapshot {
   lastFrom: [number, number] | null;
   lastTo: [number, number] | null;
   plies: number;
+  halfmove: number;
+  posLen: number;
   moveLog: MoveRec[];
   notationLog: MoveNotationEntry[];
   capturedByWhite: PieceKind[];
@@ -148,6 +153,7 @@ export interface ChessBoardHandle {
   setClassicTheme: (classic: boolean) => void;
   setBoardTheme: (themeId: number) => void;
   resign: (resigningSideWhite?: boolean | null) => void;
+  agreeDraw: () => void;
   choosePromotion: (kind: PieceKind) => void;
   undoMove: () => boolean;
   setBotThinking: (thinking: boolean) => void;
@@ -190,6 +196,10 @@ export interface ChessBoardProps {
   onPromotionNeeded: (white: boolean) => void;
   onPromotionClosed: () => void;
   onMatchState?: (state: BoardMatchState) => void;
+  /** Unfinished game to continue instead of starting a fresh one. */
+  resumeFrom?: SavedGame | null;
+  /** Called after every completed move with the data needed to resume; null = nothing to resume. */
+  onPersist?: (game: SavedGamePart | null) => void;
 }
 
 // Persistent across games just like companion object { private var bottomBlack = true }
@@ -215,6 +225,8 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     botReadySent: false,
 
     fideRules: props.initialFideRules,
+    halfmove: 0,
+    posHistory: [] as string[],
     castleRights: [true, true, true, true] as [boolean, boolean, boolean, boolean],
     epTarget: null as [number, number] | null,
 
@@ -377,6 +389,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       history: [...s.notationLog],
       canUndo: canUndoNow,
       gameOver: s.gameOver,
+      halfmove: s.halfmove,
     });
   };
 
@@ -688,33 +701,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     return whites === 1 && blacks === 1;
   };
 
-  const deadPosition = (): boolean => {
-    const b = stRef.current.board;
-    let knights = 0;
-    let bishops = 0;
-    let other = 0;
-    const parity = new Set<number>();
-    for (let r = 0; r <= 7; r++) {
-      for (let c = 0; c <= 7; c++) {
-        const p = b[r][c];
-        if (!p) continue;
-        if (p.kind === 'K') {
-          // ok
-        } else if (p.kind === 'N') {
-          knights++;
-        } else if (p.kind === 'B') {
-          bishops++;
-          parity.add((r + c) % 2);
-        } else {
-          other++;
-        }
-      }
-    }
-    if (other > 0) return false;
-    if (knights === 0 && bishops <= 1) return true;
-    if (knights === 1 && bishops === 0) return true;
-    return knights === 0 && parity.size === 1;
-  };
+  const deadPosition = (): boolean => isDeadPosition(stRef.current.board);
 
   const turnMsg = (): string => {
     const s = stRef.current;
@@ -738,6 +725,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     const s = stRef.current;
     if (s.gameOver) return;
     s.gameOver = true;
+    propsRef.current.onPersist?.(null);
     closePromotion();
     s.selected = null;
     s.drag = null;
@@ -969,6 +957,61 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     return base;
   };
 
+  const currentKey = (): string => {
+    const s = stRef.current;
+    return positionKey(
+      s.board,
+      s.turnWhite,
+      s.fideRules,
+      s.castleRights,
+      s.epTarget ? s.epTarget[0] : -1,
+      s.epTarget ? s.epTarget[1] : -1
+    );
+  };
+
+  const persistGame = () => {
+    const cb = propsRef.current.onPersist;
+    if (!cb) return;
+    const s = stRef.current;
+    if (s.gameOver || s.plies < 1) return;
+    const sq = (v: [number, number] | null): [number, number] | null => (v ? [v[0], v[1]] : null);
+    cb({
+      botMode: propsRef.current.botMode,
+      playerWhite: propsRef.current.playerWhite,
+      fide: s.fideRules,
+      flipped: s.flipped,
+      board: cloneBoard(s.board),
+      turnWhite: s.turnWhite,
+      castleRights: [...s.castleRights] as [boolean, boolean, boolean, boolean],
+      epTarget: sq(s.epTarget),
+      lastFrom: sq(s.lastFrom),
+      lastTo: sq(s.lastTo),
+      plies: s.plies,
+      halfmove: s.halfmove,
+      posHistory: [...s.posHistory],
+      moveLog: [...s.moveLog],
+      notationLog: [...s.notationLog],
+      capturedByWhite: [...s.capturedByWhite],
+      capturedByBlack: [...s.capturedByBlack],
+      // Only the last few undo steps are kept on disk (enough for "undo my move + bot reply").
+      undo: s.undoStack.slice(-4).map((u) => ({
+        board: cloneBoard(u.board),
+        turnWhite: u.turnWhite,
+        castleRights: [...u.castleRights] as [boolean, boolean, boolean, boolean],
+        epTarget: sq(u.epTarget),
+        lastFrom: sq(u.lastFrom),
+        lastTo: sq(u.lastTo),
+        plies: u.plies,
+        halfmove: u.halfmove,
+        posLen: u.posLen,
+        moveLog: [...u.moveLog],
+        notationLog: [...u.notationLog],
+        capturedByWhite: [...u.capturedByWhite],
+        capturedByBlack: [...u.capturedByBlack],
+      })),
+    });
+  };
+
   const endTurn = (captured: Piece | null, moverWhite: boolean) => {
     const s = stRef.current;
     s.turnWhite = !s.turnWhite;
@@ -1053,6 +1096,21 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       }
     }
 
+    // Position history -> threefold repetition and the 50-move rule (checkmate / stalemate take priority above)
+    const posKey = currentKey();
+    s.posHistory.push(posKey);
+    if (!ended) {
+      let reps = 0;
+      for (const k of s.posHistory) if (k === posKey) reps++;
+      if (reps >= 3) {
+        ended = true;
+        finishGame(new GameResult(EndKind.REPETITION, null), 400);
+      } else if (s.halfmove >= FIFTY_MOVE_PLIES) {
+        ended = true;
+        finishGame(new GameResult(EndKind.FIFTY_MOVE, null), 400);
+      }
+    }
+
     if (s.pendingSanBase) {
       const suffix = isMate ? '#' : isCheckNow ? '+' : '';
       s.notationLog.push({
@@ -1066,7 +1124,10 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       s.pendingSanBase = '';
     }
 
-    if (!ended) emitMatchState();
+    if (!ended) {
+      persistGame();
+      emitMatchState();
+    }
   };
 
   const performMove = (fr: number, fc: number, r: number, c: number, promoteTo: PieceKind | null) => {
@@ -1082,6 +1143,8 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       lastFrom: s.lastFrom ? [s.lastFrom[0], s.lastFrom[1]] : null,
       lastTo: s.lastTo ? [s.lastTo[0], s.lastTo[1]] : null,
       plies: s.plies,
+      halfmove: s.halfmove,
+      posLen: s.posHistory.length,
       moveLog: [...s.moveLog],
       notationLog: [...s.notationLog],
       capturedByWhite: [...s.capturedByWhite],
@@ -1181,6 +1244,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     s.selected = null;
     s.drag = null;
     s.plies++;
+    s.halfmove = p.kind === 'P' || actualCaptured !== null ? 0 : s.halfmove + 1;
     if (askPlayer) {
       s.promoPending = [r, c];
       s.promoNotified = false;
@@ -1244,6 +1308,8 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     s.lastFrom = snap.lastFrom ? [snap.lastFrom[0], snap.lastFrom[1]] : null;
     s.lastTo = snap.lastTo ? [snap.lastTo[0], snap.lastTo[1]] : null;
     s.plies = snap.plies;
+    s.halfmove = snap.halfmove;
+    s.posHistory.length = snap.posLen;
     s.moveLog = [...snap.moveLog];
     s.notationLog = [...snap.notationLog];
     s.capturedByWhite = [...snap.capturedByWhite];
@@ -1260,6 +1326,7 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     s.botReadySent = false;
     Sfx.play(SfxId.WHOOSH);
     propsRef.current.onStatus(turnMsg());
+    persistGame();
     emitMatchState();
     return true;
   };
@@ -1292,6 +1359,9 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     s.lastThinkNow = 0;
     s.castleRights = [true, true, true, true];
     s.epTarget = null;
+    s.halfmove = 0;
+    s.posHistory = [currentKey()];
+    propsRef.current.onPersist?.(null);
     s.remainingMs = s.moveLimitMs;
     s.lastTimerNow = 0;
     s.lastTickSec = -1;
@@ -1329,6 +1399,46 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
     s.introLanded.fill(false);
     s.introStart = performance.now();
     propsRef.current.onStatus(turnMsg());
+    emitMatchState();
+  };
+
+  const restoreGame = (g: SavedGame) => {
+    const s = stRef.current;
+    const sq = (v: [number, number] | null): [number, number] | null => (v ? [v[0], v[1]] : null);
+    s.fideRules = g.fide;
+    s.board = cloneBoard(g.board);
+    s.turnWhite = g.turnWhite;
+    s.castleRights = [...g.castleRights] as [boolean, boolean, boolean, boolean];
+    s.epTarget = sq(g.epTarget);
+    s.lastFrom = sq(g.lastFrom);
+    s.lastTo = sq(g.lastTo);
+    s.plies = g.plies;
+    s.halfmove = g.halfmove;
+    s.posHistory = [...g.posHistory];
+    s.moveLog = [...g.moveLog];
+    s.notationLog = [...g.notationLog];
+    s.capturedByWhite = [...g.capturedByWhite];
+    s.capturedByBlack = [...g.capturedByBlack];
+    s.undoStack = g.undo.map((u) => ({
+      board: cloneBoard(u.board),
+      turnWhite: u.turnWhite,
+      castleRights: [...u.castleRights] as [boolean, boolean, boolean, boolean],
+      epTarget: sq(u.epTarget),
+      lastFrom: sq(u.lastFrom),
+      lastTo: sq(u.lastTo),
+      plies: u.plies,
+      halfmove: u.halfmove,
+      posLen: u.posLen,
+      moveLog: [...u.moveLog],
+      notationLog: [...u.notationLog],
+      capturedByWhite: [...u.capturedByWhite],
+      capturedByBlack: [...u.capturedByBlack],
+    }));
+    s.flipped = g.flipped;
+    s.remainingMs = s.moveLimitMs;
+    s.botReadySent = false;
+    propsRef.current.onStatus(turnMsg());
+    persistGame();
     emitMatchState();
   };
 
@@ -1372,6 +1482,11 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
       if (s.gameOver) return;
       finishGame(new GameResult(EndKind.RESIGN, resigningSideWhite ?? s.turnWhite), 300);
     },
+    agreeDraw() {
+      const s = stRef.current;
+      if (s.gameOver || s.promoPending !== null) return;
+      finishGame(new GameResult(EndKind.AGREED, null), 200);
+    },
     choosePromotion,
     undoMove,
     setBotThinking(thinking: boolean) {
@@ -1390,6 +1505,8 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
         castle: [...s.castleRights] as [boolean, boolean, boolean, boolean],
         epRow: s.epTarget ? s.epTarget[0] : -1,
         epCol: s.epTarget ? s.epTarget[1] : -1,
+        halfmove: s.halfmove,
+        repKeys: [...s.posHistory],
       };
     },
     applyBotMove(botMove: BotMove): boolean {
@@ -1422,6 +1539,8 @@ export const ChessBoardCanvas = forwardRef<ChessBoardHandle, ChessBoardProps>(fu
   useEffect(() => {
     PieceBitmaps.preload();
     newGame();
+    const resume = propsRef.current.resumeFrom;
+    if (resume) restoreGame(resume);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
