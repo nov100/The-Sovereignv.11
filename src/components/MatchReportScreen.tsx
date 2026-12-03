@@ -200,7 +200,10 @@ export function MatchReportScreen({
   return (
     <div className="fixed inset-0 z-50 bg-[#050808] flex flex-col">
       {/* Header */}
-      <div className="w-full max-w-[660px] mx-auto flex items-center px-3 pt-2.5 pb-1.5">
+      <div
+        className="w-full max-w-[660px] mx-auto flex items-center px-3 pb-1.5"
+        style={{ paddingTop: 'calc(var(--sat) + 0.625rem)' }}
+      >
         <button
           type="button"
           onClick={() => {
@@ -225,7 +228,7 @@ export function MatchReportScreen({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-3.5 pb-8">
+      <div className="flex-1 overflow-y-auto px-3.5" style={{ paddingBottom: 'calc(var(--sab) + 2rem)' }}>
         <div className="w-full max-w-[660px] mx-auto">
           <SectionHeading text="สรุปเกม" accent={accent} />
           <NeonCard accent={accent}>

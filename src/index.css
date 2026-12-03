@@ -2,6 +2,12 @@
 
 @layer base {
   :root {
+    /* Safe-area insets: env() on modern WebView, Capacitor's injected
+       --safe-area-inset-* variables as fallback on older Android WebView. */
+    --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+    --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+    --sal: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+    --sar: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
     --font-sans: "Noto Sans Thai", system-ui, -apple-system, sans-serif;
     --font-display: "Orbitron", "Noto Sans Thai", sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, monospace;

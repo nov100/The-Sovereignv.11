@@ -104,7 +104,13 @@ export function MainMenu({
         }}
       />
 
-      <div className="relative z-10 w-full h-full max-w-[520px] mx-auto flex flex-col items-center px-6 pt-6 sm:pt-8 pb-4">
+      <div
+        className="relative z-10 w-full h-full max-w-[520px] mx-auto flex flex-col items-center px-6"
+        style={{
+          paddingTop: 'calc(var(--sat) + 1.5rem)',
+          paddingBottom: 'calc(var(--sab) + 1rem)',
+        }}
+      >
         <div className="flex flex-col items-center text-center">
           <h1
             className="font-display text-[28px] sm:text-[34px] font-black tracking-[0.12em] text-center uppercase"

@@ -539,7 +539,12 @@ export function TacticalSidebar({
         >
           <div
             className="w-full max-w-[340px] h-full bg-[#06090A] border-l p-3 flex flex-col"
-            style={{ borderColor: argbToCss(withAlpha(accent, 110)) }}
+            style={{
+              borderColor: argbToCss(withAlpha(accent, 110)),
+              paddingTop: 'calc(var(--sat) + 0.75rem)',
+              paddingBottom: 'calc(var(--sab) + 0.75rem)',
+              paddingRight: 'calc(var(--sar) + 0.75rem)',
+            }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2 mb-1 border-b border-white/10">

@@ -281,7 +281,10 @@ export function SettingsScreen({
   return (
     <div className="relative z-10 w-full h-full flex flex-col">
       {/* Header */}
-      <div className="w-full max-w-[760px] mx-auto flex items-center px-3 pt-2.5 pb-1.5">
+      <div
+        className="w-full max-w-[760px] mx-auto flex items-center px-3 pb-1.5"
+        style={{ paddingTop: 'calc(var(--sat) + 0.625rem)' }}
+      >
         <button
           type="button"
           onClick={() => {
@@ -306,7 +309,7 @@ export function SettingsScreen({
       </div>
 
       {/* Scroll Body */}
-      <div className="flex-1 overflow-y-auto px-4 pb-8">
+      <div className="flex-1 overflow-y-auto px-4" style={{ paddingBottom: 'calc(var(--sab) + 2rem)' }}>
         <div className="w-full max-w-[760px] mx-auto">
           <SectionTitle text="กติกาเกม" accent={accent} />
           <Card accent={accent}>

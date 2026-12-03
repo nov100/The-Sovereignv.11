@@ -233,7 +233,10 @@ export function SplashScreen({ accent, onDone }: { accent: number; onDone: () =>
       className="fixed inset-0 z-30 cursor-pointer flex items-end justify-center"
     >
       <canvas ref={canvasRef} className="w-full h-full block" />
-      <span className="absolute bottom-3 text-[11px] text-white/35 tracking-wider pointer-events-none">
+      <span
+        className="absolute text-[11px] text-white/35 tracking-wider pointer-events-none"
+        style={{ bottom: 'calc(var(--sab) + 0.75rem)' }}
+      >
         แตะเพื่อข้าม
       </span>
     </div>

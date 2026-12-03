@@ -496,7 +496,16 @@ export default function App() {
       {screen === 'ABOUT' && <AboutScreen accent={accent} onBack={() => setScreen('MENU')} />}
 
       {screen === 'GAME' && (
-        <div className="relative z-10 w-full h-full flex bg-[#050708]">
+        <div
+          className="relative z-10 w-full h-full flex bg-[#050708]"
+          style={{
+            paddingTop: 'var(--sat)',
+            paddingBottom: 'var(--sab)',
+            paddingLeft: 'var(--sal)',
+            paddingRight: 'var(--sar)',
+            boxSizing: 'border-box',
+          }}
+        >
           {/* Left / Main Board Arena */}
           <div className="flex-1 min-w-0 h-full flex flex-col pt-1.5 pb-2">
             {/* Top HUD Bar */}
