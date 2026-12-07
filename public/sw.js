@@ -37,6 +37,8 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() =>
+        caches.match(event.request).then((hit) => hit || (event.request.mode === 'navigate' ? caches.match('/') : undefined)).then((hit) => hit || Response.error())
+      )
   );
 });

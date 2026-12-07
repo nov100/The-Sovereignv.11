@@ -12,6 +12,18 @@ export function resultOfRecord(rec: GameRecord): GameResult {
 
 const END_KINDS = new Set<string>(Object.values(EndKind));
 
+function isValidMove(m: unknown): m is MoveRec {
+  if (typeof m !== 'object' || m === null) return false;
+  const o = m as MoveRec;
+  return (
+    typeof o.white === 'boolean' &&
+    Number.isFinite(o.thinkMs) &&
+    typeof o.auto === 'boolean' &&
+    typeof o.bot === 'boolean' &&
+    typeof o.capture === 'boolean'
+  );
+}
+
 /** Drops records from corrupted storage so the report screens can never crash on bad data. */
 function isValidRecord(r: unknown): r is GameRecord {
   if (typeof r !== 'object' || r === null) return false;
@@ -25,7 +37,8 @@ function isValidRecord(r: unknown): r is GameRecord {
     END_KINDS.has(o.kind) &&
     typeof o.side === 'number' &&
     typeof o.p1White === 'boolean' &&
-    Array.isArray(o.moves)
+    Array.isArray(o.moves) &&
+    o.moves.every(isValidMove)
   );
 }
 

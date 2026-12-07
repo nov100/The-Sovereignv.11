@@ -58,3 +58,41 @@ test('clear removes the saved game', () => {
   SavedGameStore.clear();
   assert.equal(SavedGameStore.load(), null);
 });
+
+test('log / captured-piece entries with the wrong shape are rejected', () => {
+  const badCaptured = makeGame();
+  (badCaptured.capturedByWhite as unknown[]).push('Z');
+  SavedGameStore.save(badCaptured);
+  assert.equal(SavedGameStore.load(), null);
+
+  const badNotation = makeGame();
+  (badNotation.notationLog as unknown[]).push({ ply: 1, white: true, san: 42 });
+  SavedGameStore.save(badNotation);
+  assert.equal(SavedGameStore.load(), null);
+
+  const badMoveRec = makeGame();
+  (badMoveRec.moveLog as unknown[]).push('not a move');
+  SavedGameStore.save(badMoveRec);
+  assert.equal(SavedGameStore.load(), null);
+});
+
+test('an undo step cannot point past the position history', () => {
+  const g = makeGame();
+  g.undo = [
+    {
+      board: g.board, turnWhite: true, castleRights: [true, true, true, true], epTarget: null, lastFrom: null,
+      lastTo: null, plies: 0, halfmove: 0, posLen: 99, moveLog: [], notationLog: [], capturedByWhite: [], capturedByBlack: [],
+    },
+  ];
+  SavedGameStore.save(g);
+  assert.equal(SavedGameStore.load(), null);
+});
+
+test('a realistic save with logs still round-trips', () => {
+  const g = makeGame();
+  g.moveLog = [{ white: true, thinkMs: 1500, auto: false, bot: false, capture: false }];
+  g.notationLog = [{ ply: 1, white: true, san: 'e4', capture: false, check: false, thinkMs: 1500 }];
+  g.capturedByBlack = ['P'];
+  SavedGameStore.save(g);
+  assert.equal(SavedGameStore.load()?.notationLog[0].san, 'e4');
+});

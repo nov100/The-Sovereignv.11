@@ -30,8 +30,45 @@ function validSq(s: unknown): s is [number, number] | null {
   );
 }
 
+function validKinds(a: unknown): a is PieceKind[] {
+  return Array.isArray(a) && a.every((k) => KINDS.includes(k as PieceKind));
+}
+
+function validMoveRecs(a: unknown): a is MoveRec[] {
+  return (
+    Array.isArray(a) &&
+    a.every(
+      (m) =>
+        typeof m === 'object' &&
+        m !== null &&
+        typeof (m as MoveRec).white === 'boolean' &&
+        Number.isFinite((m as MoveRec).thinkMs) &&
+        typeof (m as MoveRec).auto === 'boolean' &&
+        typeof (m as MoveRec).bot === 'boolean' &&
+        typeof (m as MoveRec).capture === 'boolean'
+    )
+  );
+}
+
+function validNotation(a: unknown): a is MoveNotationEntry[] {
+  return (
+    Array.isArray(a) &&
+    a.every(
+      (n) =>
+        typeof n === 'object' &&
+        n !== null &&
+        Number.isInteger((n as MoveNotationEntry).ply) &&
+        typeof (n as MoveNotationEntry).white === 'boolean' &&
+        typeof (n as MoveNotationEntry).san === 'string' &&
+        typeof (n as MoveNotationEntry).capture === 'boolean' &&
+        typeof (n as MoveNotationEntry).check === 'boolean' &&
+        Number.isFinite((n as MoveNotationEntry).thinkMs)
+    )
+  );
+}
+
 function validLogs(a: unknown, b: unknown): boolean {
-  return Array.isArray(a) && Array.isArray(b);
+  return validMoveRecs(a) && validNotation(b);
 }
 
 function kingsOk(b: (Piece | null)[][], fide: boolean): boolean {
@@ -61,9 +98,10 @@ function validUndo(u: unknown): u is SavedUndo {
     Number.isInteger(o.plies) &&
     Number.isInteger(o.halfmove) &&
     Number.isInteger(o.posLen) &&
+    o.posLen >= 0 &&
     validLogs(o.moveLog, o.notationLog) &&
-    Array.isArray(o.capturedByWhite) &&
-    Array.isArray(o.capturedByBlack)
+    validKinds(o.capturedByWhite) &&
+    validKinds(o.capturedByBlack)
   );
 }
 
@@ -83,8 +121,10 @@ function validate(g: unknown): g is SavedGame {
     return false;
   }
   if (!validLogs(o.moveLog, o.notationLog)) return false;
-  if (!Array.isArray(o.capturedByWhite) || !Array.isArray(o.capturedByBlack)) return false;
+  if (!validKinds(o.capturedByWhite) || !validKinds(o.capturedByBlack)) return false;
   if (!Array.isArray(o.undo) || !o.undo.every(validUndo)) return false;
+  // An undo step can never point past the position history it is meant to truncate.
+  if (o.undo.some((u) => u.posLen > o.posHistory.length)) return false;
   if (!Number.isFinite(o.elapsedMs) || o.elapsedMs < 0) return false;
   if (!kingsOk(o.board, o.fide)) return false;
   return true;
